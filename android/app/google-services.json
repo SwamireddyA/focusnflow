@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "535270752073",
+    "project_id": "focusnflow-gsu-gr-2026",
+    "storage_bucket": "focusnflow-gsu-gr-2026.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:535270752073:android:92d48c828116432f3a6498",
+        "android_client_info": {
+          "package_name": "edu.gsu.focusnflow"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAn5QnWy5DhNKKe6mtsMle1kL_9neNwDx0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
