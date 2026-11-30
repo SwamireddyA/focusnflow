@@ -1,5 +1,5 @@
 name: focusnflow
-description: "A new Flutter project."
+description: "FocusNFlow - campus study organizer (Flutter + Firebase)."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -37,6 +37,15 @@ dependencies:
   flutter_riverpod: ^3.5.0
   go_router: ^18.1.4
   firebase_core: ^5.2.0
+  # Added by Swamireddy for auth, profile, planner and shared timer.
+  # "any" lets pub pick the versions that match firebase_core 5.x; run
+  # `flutter pub get` once and pubspec.lock records the exact versions.
+  firebase_auth: any
+  cloud_firestore: any
+  cloud_functions: any
+  firebase_remote_config: any
+  intl: any
+  uuid: any
 
 dev_dependencies:
   flutter_test:

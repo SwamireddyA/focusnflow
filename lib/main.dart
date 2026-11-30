@@ -1,12 +1,19 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'features/auth/auth_gate.dart';
+import 'features/planner/plan_screen.dart';
+import 'features/profile/profile_screen.dart';
+import 'features/timer/shared_timer_screen.dart';
 import 'firebase_options.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  // Offline-first: reads come from the cache and writes queue until reconnect.
+  FirebaseFirestore.instance.settings = const Settings(persistenceEnabled: true);
   runApp(const ProviderScope(child: FocusNFlowApp()));
 }
 
@@ -211,6 +218,18 @@ final router = GoRouter(
               path: ':id',
               builder: (context, state) =>
                   ChatScreen(groupId: state.pathParameters['id']!),
+              routes: [
+                // Shared focus timer (F6, Swamireddy). Course id has no spaces,
+                // e.g. CSC6520, matching courses/{courseId} in Firestore.
+                GoRoute(
+                  path: 'timer',
+                  builder: (context, state) => SharedTimerScreen(
+                    courseId: state.uri.queryParameters['course'] ?? '',
+                    groupId: state.pathParameters['id']!,
+                    groupName: state.uri.queryParameters['name'] ?? 'Group',
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -230,6 +249,8 @@ class FocusNFlowApp extends StatelessWidget {
     title: 'FocusNFlow',
     routerConfig: router,
     debugShowCheckedModeBanner: false,
+    // Sign in, verify email and onboarding come before the tabs (F1).
+    builder: (context, child) => AuthGate(child: child ?? const SizedBox.shrink()),
     theme: ThemeData(
       useMaterial3: true,
       scaffoldBackgroundColor: canvas,
@@ -310,62 +331,7 @@ class Heading extends StatelessWidget {
   );
 }
 
-class PlanScreen extends StatelessWidget {
-  const PlanScreen({super.key});
-  @override
-  Widget build(BuildContext context) => SafeArea(
-    child: ListView(
-      children: [
-        const Heading(
-          'Your study week',
-          'Deadlines, spaces, and your team in one place.',
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Card(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Icon(Icons.auto_awesome, size: 36, color: teal),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Plan with room to breathe',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'The course planner connects after authentication and Firebase data are ready.',
-                  ),
-                  const SizedBox(height: 12),
-                  const Chip(label: Text('Planner connection pending')),
-                ],
-              ),
-            ),
-          ),
-        ),
-        const Padding(
-          padding: EdgeInsets.fromLTRB(20, 22, 20, 8),
-          child: Text(
-            'Explore now',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-          ),
-        ),
-        ListTile(
-          leading: const Icon(Icons.place_outlined),
-          title: const Text('Find a study space'),
-          onTap: () => context.go('/spaces'),
-        ),
-        ListTile(
-          leading: const Icon(Icons.groups_outlined),
-          title: const Text('Study with a group'),
-          onTap: () => context.go('/groups'),
-        ),
-      ],
-    ),
-  );
-}
+// PlanScreen now lives in lib/features/planner/plan_screen.dart (AI planner, F7).
 
 class SpacesScreen extends ConsumerStatefulWidget {
   const SpacesScreen({super.key});
@@ -740,6 +706,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             ),
             title: Text(matching.first.name),
             subtitle: Text(matching.first.course),
+            trailing: IconButton(
+              tooltip: 'Shared focus timer',
+              icon: const Icon(Icons.timer_outlined, color: teal),
+              onPressed: () => context.go(
+                Uri(
+                  path: '/groups/${widget.groupId}/timer',
+                  queryParameters: {
+                    'course': matching.first.course.replaceAll(' ', ''),
+                    'name': matching.first.name,
+                  },
+                ).toString(),
+              ),
+            ),
           ),
           const Divider(height: 1),
           Expanded(
@@ -794,63 +773,4 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 }
 
-class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key});
-  @override
-  State<ProfileScreen> createState() => _ProfileScreenState();
-}
-
-class _ProfileScreenState extends State<ProfileScreen> {
-  bool showEmail = false, reminders = true, adaptive = true;
-  @override
-  Widget build(BuildContext context) => SafeArea(
-    child: ListView(
-      children: [
-        const Heading('Profile', 'Your study preferences.'),
-        const Center(
-          child: CircleAvatar(radius: 34, child: Icon(Icons.person, size: 36)),
-        ),
-        const SizedBox(height: 8),
-        const Center(
-          child: Text(
-            'Demo student',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-          ),
-        ),
-        const Center(
-          child: Text(
-            'Account connection pending',
-            style: TextStyle(color: Colors.black54),
-          ),
-        ),
-        const SizedBox(height: 22),
-        SwitchListTile(
-          title: const Text('Show my email to group members'),
-          value: showEmail,
-          onChanged: (value) => setState(() => showEmail = value),
-        ),
-        SwitchListTile(
-          title: const Text('Session reminders'),
-          value: reminders,
-          onChanged: (value) => setState(() => reminders = value),
-        ),
-        SwitchListTile(
-          title: const Text('Adaptive planning'),
-          value: adaptive,
-          onChanged: (value) => setState(() => adaptive = value),
-        ),
-        const ListTile(
-          title: Text('Daily study cap'),
-          trailing: Text('6 hours  ›'),
-        ),
-        const Padding(
-          padding: EdgeInsets.all(20),
-          child: Text(
-            'Preferences are local demo state until account storage is connected.',
-            style: TextStyle(color: Colors.black54),
-          ),
-        ),
-      ],
-    ),
-  );
-}
+// ProfileScreen now lives in lib/features/profile/profile_screen.dart (F1).
