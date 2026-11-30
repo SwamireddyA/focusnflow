@@ -49,7 +49,7 @@ class TimerRepository {
       'groupId': groupId,
       'action': action,
       'requestId': _uuid.v4(),
-      if (durationSec != null) 'durationSec': durationSec,
+      'durationSec': ?durationSec,
     });
   }
 }

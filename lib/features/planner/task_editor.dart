@@ -68,7 +68,7 @@ class _TaskEditorState extends State<_TaskEditor> {
       dueAt: _due,
       estHours: hours,
       difficulty: _difficulty,
-      prerequisiteIds: [if (_prerequisite != null) _prerequisite!],
+      prerequisiteIds: [?_prerequisite],
     ));
   }
 
