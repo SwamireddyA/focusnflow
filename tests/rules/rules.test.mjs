@@ -1,0 +1,110 @@
+// Security rules tests (Firestore emulator).
+// Run: npm install && npx firebase emulators:exec --only firestore "npx mocha tests/rules"
+import { readFileSync } from 'node:fs';
+import {
+  initializeTestEnvironment, assertSucceeds, assertFails,
+} from '@firebase/rules-unit-testing';
+import {
+  doc, getDoc, setDoc, updateDoc, Timestamp, serverTimestamp,
+} from 'firebase/firestore';
+
+let env;
+const PROJECT = 'demo-focusnflow';
+const alice = { email: 'alice@student.gsu.edu', email_verified: true };
+const bob = { email: 'bob@student.gsu.edu', email_verified: true };
+const gmail = { email: 'eve@gmail.com', email_verified: true };
+const unverified = { email: 'carl@student.gsu.edu', email_verified: false };
+
+const profile = (email, extra = {}) => ({
+  displayName: 'Test', email, enrolledCourseIds: ['CSC6360'],
+  availability: [], contactPrefs: { showEmail: false }, ...extra,
+});
+const task = (extra = {}) => ({
+  title: 'HW 5', courseId: 'CSC6360', dueAt: Timestamp.fromMillis(Date.now() + 86400000),
+  estHours: 3, difficulty: 3, prerequisiteIds: [], status: 'open', ...extra,
+});
+const db = (uid, token) => env.authenticatedContext(uid, token).firestore();
+
+before(async () => {
+  env = await initializeTestEnvironment({
+    projectId: PROJECT,
+    firestore: { rules: readFileSync('firestore.rules', 'utf8') },
+  });
+});
+after(async () => env.cleanup());
+beforeEach(async () => {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const a = ctx.firestore();
+    await setDoc(doc(a, 'users/alice'), profile(alice.email));
+    await setDoc(doc(a, 'users/bob'), profile(bob.email, { enrolledCourseIds: [] }));
+    await setDoc(doc(a, 'courses/CSC6360'), { code: 'CSC 6360' });
+    await setDoc(doc(a, 'courses/CSC6360/groups/g1'),
+      { name: 'Flutter crew', ownerId: 'alice', memberIds: ['alice'], maxSize: 4 });
+    await setDoc(doc(a, 'courses/CSC6360/groups/g1/timer/state'), { status: 'idle' });
+  });
+});
+
+describe('F1 auth + profile', () => {
+  it('T1: gmail account cannot create a profile', async () => {
+    await assertFails(setDoc(doc(db('eve', gmail), 'users/eve'), profile(gmail.email)));
+  });
+  it('unverified .edu email cannot read anything private', async () => {
+    await assertFails(getDoc(doc(db('carl', unverified), 'users/carl')));
+  });
+  it('owner can create and read own profile', async () => {
+    await env.clearFirestore();
+    const d = db('alice', alice);
+    await assertSucceeds(setDoc(doc(d, 'users/alice'), profile(alice.email)));
+    await assertSucceeds(getDoc(doc(d, 'users/alice')));
+  });
+  it('T2: user A cannot read user B profile', async () => {
+    await assertFails(getDoc(doc(db('alice', alice), 'users/bob')));
+  });
+  it('profile with unknown field or spoofed email is rejected', async () => {
+    const d = db('alice', alice);
+    await assertFails(setDoc(doc(d, 'users/alice'), profile(alice.email, { isAdmin: true })));
+    await assertFails(setDoc(doc(d, 'users/alice'), profile('other@gsu.edu')));
+  });
+});
+
+describe('tasks (planner input)', () => {
+  it('valid task accepted; past due date, bad difficulty, huge estimate rejected', async () => {
+    const d = db('alice', alice);
+    await assertSucceeds(setDoc(doc(d, 'users/alice/tasks/t1'), task()));
+    await assertFails(setDoc(doc(d, 'users/alice/tasks/t2'), task({ dueAt: Timestamp.fromMillis(Date.now() - 1000) })));
+    await assertFails(setDoc(doc(d, 'users/alice/tasks/t3'), task({ difficulty: 9 })));
+    await assertFails(setDoc(doc(d, 'users/alice/tasks/t4'), task({ estHours: 100 })));
+  });
+  it('missing estimate (null) is allowed - planner uses the difficulty default', async () => {
+    await assertSucceeds(setDoc(doc(db('alice', alice), 'users/alice/tasks/t5'), task({ estHours: null })));
+  });
+  it('cannot write tasks into another user', async () => {
+    await assertFails(setDoc(doc(db('bob', bob), 'users/alice/tasks/x'), task()));
+  });
+});
+
+describe('trust boundaries: function-only documents', () => {
+  it('client cannot forge a plan (AI output)', async () => {
+    await assertFails(setDoc(doc(db('alice', alice), 'users/alice/plans/2026-11-30'), { mode: 'optimizer' }));
+  });
+  it('T10: member cannot write timer state directly', async () => {
+    await assertFails(setDoc(doc(db('alice', alice), 'courses/CSC6360/groups/g1/timer/state'), { status: 'running' }));
+  });
+  it('member can read timer state; non-member cannot', async () => {
+    await assertSucceeds(getDoc(doc(db('alice', alice), 'courses/CSC6360/groups/g1/timer/state')));
+    await assertFails(getDoc(doc(db('bob', bob), 'courses/CSC6360/groups/g1/timer/state')));
+  });
+  it('owner cannot add members directly (membership is server-side)', async () => {
+    await assertFails(updateDoc(doc(db('alice', alice), 'courses/CSC6360/groups/g1'), { memberIds: ['alice', 'bob'] }));
+  });
+});
+
+describe('group messages', () => {
+  it('member can post; non-member cannot read or post', async () => {
+    const msg = (uid) => ({ senderId: uid, text: 'hi', sentAt: serverTimestamp(), deleted: false });
+    await assertSucceeds(setDoc(doc(db('alice', alice), 'courses/CSC6360/groups/g1/messages/m1'), msg('alice')));
+    await assertFails(setDoc(doc(db('bob', bob), 'courses/CSC6360/groups/g1/messages/m2'), msg('bob')));
+    await assertFails(getDoc(doc(db('bob', bob), 'courses/CSC6360/groups/g1/messages/m1')));
+  });
+});

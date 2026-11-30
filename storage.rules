@@ -1,0 +1,23 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isEdu() {
+      return request.auth != null
+        && request.auth.token.email.lower().matches('.*[.]edu$')
+        && request.auth.token.email_verified == true;
+    }
+
+    // Syllabus PDFs: private to the owner, PDF only, under 10 MB.
+    match /syllabi/{uid}/{fileName} {
+      allow read, delete: if isEdu() && request.auth.uid == uid;
+      allow create, update: if isEdu() && request.auth.uid == uid
+        && request.resource.contentType == 'application/pdf'
+        && request.resource.size < 10 * 1024 * 1024;
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

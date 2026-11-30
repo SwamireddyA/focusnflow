@@ -46,3 +46,21 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Python Cloud Functions and evaluation
+__pycache__/
+*.pyc
+functions/venv/
+.pytest_cache/
+
+# Node (rules tests)
+node_modules/
+
+# Firebase emulator logs and secrets
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+.env
+service-account*.json
+*.jks
+*.keystore

@@ -1,0 +1,15 @@
+{
+  "name": "focusnflow-tooling",
+  "private": true,
+  "description": "Firebase CLI and security-rules tests for FocusNFlow",
+  "type": "module",
+  "scripts": {
+    "test:rules": "firebase emulators:exec --only firestore --project demo-focusnflow \"mocha --timeout 10000 tests/rules\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^3.0.4",
+    "firebase": "^10.14.1",
+    "firebase-tools": "^13.29.0",
+    "mocha": "^10.8.2"
+  }
+}

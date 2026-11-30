@@ -1,0 +1,159 @@
+rules_version = '2';
+
+// FocusNFlow security rules (owner: Swamireddy Ailuri)
+// Principles: deny by default; users touch only their own private data;
+// shared state (plans, timers, memberships, sessions, occupancy) is written
+// only by Cloud Functions through the Admin SDK, which bypasses these rules.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isEdu() {
+      return signedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email.lower().matches('.*[.]edu$')
+        && request.auth.token.email_verified == true;
+    }
+    function isOwner(uid) { return isEdu() && request.auth.uid == uid; }
+    function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function enrolledIn(courseId) {
+      return isEdu() && courseId in me().get('enrolledCourseIds', []);
+    }
+    function groupDoc(courseId, groupId) {
+      return get(/databases/$(database)/documents/courses/$(courseId)/groups/$(groupId)).data;
+    }
+    function isMember(courseId, groupId) {
+      return isEdu() && request.auth.uid in groupDoc(courseId, groupId).memberIds;
+    }
+
+    // ---------- private user data ----------
+    match /users/{uid} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid) && validProfile(request.resource.data);
+
+      function validProfile(p) {
+        return p.keys().hasOnly(['displayName', 'email', 'enrolledCourseIds', 'availability',
+                                 'contactPrefs', 'fcmTokens', 'plannerSettings', 'createdAt', 'updatedAt'])
+          && p.displayName is string && p.displayName.size() > 0 && p.displayName.size() <= 60
+          && p.email == request.auth.token.email
+          && p.enrolledCourseIds is list && p.enrolledCourseIds.size() <= 10
+          && p.availability is list && p.availability.size() <= 60
+          && p.contactPrefs is map && p.contactPrefs.keys().hasOnly(['showEmail'])
+          && p.contactPrefs.showEmail is bool
+          && (!('fcmTokens' in p) || (p.fcmTokens is list && p.fcmTokens.size() <= 10))
+          && (!('plannerSettings' in p) || validSettings(p.plannerSettings));
+      }
+      function validSettings(s) {
+        return s is map && s.keys().hasOnly(['dailyCapHours', 'maxHardRunMinutes', 'riskWindowHours', 'mode'])
+          && (!('dailyCapHours' in s) || (s.dailyCapHours is number && s.dailyCapHours >= 1 && s.dailyCapHours <= 12))
+          && (!('maxHardRunMinutes' in s) || (s.maxHardRunMinutes is int && s.maxHardRunMinutes >= 30 && s.maxHardRunMinutes <= 240));
+      }
+
+      match /tasks/{taskId} {
+        allow read, delete: if isOwner(uid);
+        allow create: if isOwner(uid) && validTask(request.resource.data)
+                      && request.resource.data.dueAt > request.time;
+        allow update: if isOwner(uid) && validTask(request.resource.data);
+      }
+      function validTask(t) {
+        return t.keys().hasOnly(['title', 'courseId', 'dueAt', 'estHours', 'difficulty',
+                                 'prerequisiteIds', 'status', 'createdAt'])
+          && t.title is string && t.title.size() > 0 && t.title.size() <= 120
+          && t.courseId is string
+          && t.dueAt is timestamp
+          && (t.estHours == null || (t.estHours is number && t.estHours > 0 && t.estHours <= 40))
+          && t.difficulty is int && t.difficulty >= 1 && t.difficulty <= 5
+          && t.prerequisiteIds is list && t.prerequisiteIds.size() <= 10
+          && t.status in ['open', 'done'];
+      }
+
+      match /sessions/{sessionId} {           // personal focus-session log
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && request.resource.data.keys().hasOnly(['taskId', 'startedAt', 'minutes', 'completed'])
+          && request.resource.data.minutes is int
+          && request.resource.data.minutes > 0 && request.resource.data.minutes <= 300;
+        allow update, delete: if false;
+      }
+
+      match /plans/{weekId} {                 // written only by generate_plan
+        allow read: if isOwner(uid);
+        allow write: if false;
+      }
+    }
+
+    // Minimal profile other students may see; email only if the owner opted in.
+    match /publicProfiles/{uid} {
+      allow read: if isEdu();
+      allow create, update: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['displayName', 'email'])
+        && request.resource.data.displayName is string
+        && (!('email' in request.resource.data)
+            || (request.resource.data.email == request.auth.token.email
+                && getAfter(/databases/$(database)/documents/users/$(uid)).data.contactPrefs.showEmail == true));
+      allow delete: if isOwner(uid);
+    }
+
+    // ---------- course-centric shared data ----------
+    match /courses/{courseId} {
+      allow read: if isEdu();
+      allow write: if false;                  // seeded by admin
+
+      match /groups/{groupId} {
+        allow read: if enrolledIn(courseId);
+        allow create: if enrolledIn(courseId)
+          && request.resource.data.ownerId == request.auth.uid
+          && request.resource.data.memberIds == [request.auth.uid]
+          && request.resource.data.maxSize is int
+          && request.resource.data.maxSize >= 2 && request.resource.data.maxSize <= 10
+          && request.resource.data.name is string && request.resource.data.name.size() <= 60;
+        allow update: if isEdu() && resource.data.ownerId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name']);
+        allow delete: if isEdu() && resource.data.ownerId == request.auth.uid;
+        // joining, leaving, removal and owner transfer go through Cloud Functions
+
+        match /messages/{messageId} {
+          allow read: if isMember(courseId, groupId);
+          allow create: if isMember(courseId, groupId)
+            && request.resource.data.keys().hasOnly(['senderId', 'text', 'sentAt', 'deleted'])
+            && request.resource.data.senderId == request.auth.uid
+            && request.resource.data.text is string
+            && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000
+            && request.resource.data.sentAt == request.time
+            && request.resource.data.deleted == false;
+          // sender may soft-delete: text cleared, deleted flag set, nothing else
+          allow update: if isMember(courseId, groupId)
+            && resource.data.senderId == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'deleted'])
+            && request.resource.data.deleted == true && request.resource.data.text == '';
+          allow delete: if false;
+        }
+
+        match /studySessions/{sessionId} {
+          allow read: if isMember(courseId, groupId);
+          allow write: if false;              // propose/accept/revise via Cloud Functions
+        }
+
+        match /timer/{docId} {
+          allow read: if isMember(courseId, groupId);
+          allow write: if false;              // timer_action Cloud Function only
+        }
+      }
+    }
+
+    // Collection-group query used by generate_plan runs with Admin SDK; members read via path above.
+    match /{path=**}/studySessions/{sessionId} {
+      allow read: if isEdu() && request.auth.uid in resource.data.get('acceptedBy', []);
+    }
+
+    // ---------- rooms and occupancy ----------
+    match /rooms/{roomId} {
+      allow read: if isEdu();
+      allow write: if false;
+      match /checkins/{uid} {
+        allow read: if isEdu();
+        allow write: if false;                // check-in/out via Cloud Function transaction
+      }
+    }
+  }
+}
