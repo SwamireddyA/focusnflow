@@ -77,7 +77,8 @@ class PlannerRepository {
           .httpsCallable('generate_plan', options: HttpsCallableOptions(timeout: const Duration(seconds: 30)))
           .call({
         'weekStart': weekId(weekStart),
-        'tzOffsetMinutes': DateTime.now().timeZoneOffset.inMinutes,
+        // The week may begin on the other side of a daylight-saving change.
+        'tzOffsetMinutes': weekStart.timeZoneOffset.inMinutes,
         'mode': mode,
       });
       return null;

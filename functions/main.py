@@ -57,7 +57,8 @@ def generate_plan(req: https_fn.CallableRequest) -> dict:
     tasks = [{"id": d.id, **d.to_dict()} for d in user_ref.collection("tasks").stream()]
     sessions = [d.to_dict() for d in db.collection_group("studySessions")
                 .where("acceptedBy", "array_contains", uid).where("status", "==", "accepted").stream()]
-    focus_history = [d.to_dict() for d in user_ref.collection("sessions").limit(500).stream()]
+    focus_history = [d.to_dict() for d in user_ref.collection("sessions")
+                     .order_by("startedAt", direction=firestore.Query.DESCENDING).limit(500).stream()]
 
     now = datetime.now(timezone.utc)
     problem = plan_adapter.build_problem(profile, tasks, sessions, week_start, now, focus_history)
