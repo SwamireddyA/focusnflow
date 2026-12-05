@@ -8,5 +8,5 @@
 * **Idempotency.** Timer actions carry a `requestId`, and duplicates are ignored. Plans use a deterministic document id.
 * **Storage.** Syllabus PDFs live at `syllabi/{uid}/`, are owner-only, `application/pdf` only, and under 10 MB.
 * **Secrets.** No secrets are in the repo. Firebase client config (`firebase_options.dart`, `google-services.json`) is public by design. Service-account files, `.env` and keystores are git-ignored.
-* **Privacy.** Demo data are synthetic. The planner sends no data to third parties, and no LLM sees schedules. Users can delete their profile data from Profile.
+* **Privacy.** Sample room data are illustrative. The planner sends no data to third parties, and no LLM sees schedules. The profile deletion button removes profile documents, not Firestore subcollections or the authentication account; full deletion needs a separate process.
 * **Tests.** `tests/rules/rules.test.mjs` covers 13 allow/deny test cases on the emulator, and CI runs it on every PR.

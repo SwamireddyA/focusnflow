@@ -64,7 +64,7 @@ class ProfileScreen extends ConsumerWidget {
                 context: context,
                 builder: (c) => AlertDialog(
                   title: const Text('Delete your data?'),
-                  content: const Text('This removes your profile and public name. It cannot be undone.'),
+                  content: const Text('This removes your profile and public name. Tasks, plans, group data, and your sign-in account are not deleted. It cannot be undone.'),
                   actions: [
                     TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
                     FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Delete')),
@@ -76,7 +76,7 @@ class ProfileScreen extends ConsumerWidget {
                 await auth.signOut();
               }
             },
-            child: Text('Delete account data', style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            child: Text('Delete profile', style: TextStyle(color: Theme.of(context).colorScheme.error)),
           ),
         ],
       ),

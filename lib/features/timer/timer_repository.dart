@@ -7,12 +7,17 @@ import 'timer_state.dart';
 
 /// One snapshot of the group timer plus how fresh it is.
 class TimerSnapshot {
-  const TimerSnapshot(this.state, {required this.fromCache, required this.clockOffsetSec});
+  const TimerSnapshot(
+    this.state, {
+    required this.fromCache,
+    required this.clockOffsetSec,
+  });
   final SharedTimerState state;
   final bool fromCache; // true while offline / reconnecting
   final double clockOffsetSec; // server time - local time, estimated
 
-  double serverNow() => DateTime.now().millisecondsSinceEpoch / 1000 + clockOffsetSec;
+  double serverNow() =>
+      DateTime.now().millisecondsSinceEpoch / 1000 + clockOffsetSec;
 }
 
 /// Reads timer state from Firestore; changes it only through the
@@ -24,26 +29,48 @@ class TimerRepository {
   final _uuid = const Uuid();
   double _offset = 0;
 
-  DocumentReference<Map<String, dynamic>> _ref(String courseId, String groupId) =>
-      _db.collection('courses').doc(courseId).collection('groups').doc(groupId).collection('timer').doc('state');
+  DocumentReference<Map<String, dynamic>> _ref(
+    String courseId,
+    String groupId,
+  ) => _db
+      .collection('courses')
+      .doc(courseId)
+      .collection('groups')
+      .doc(groupId)
+      .collection('timer')
+      .doc('state');
 
-  Stream<TimerSnapshot> watch(String courseId, String groupId) =>
-      _ref(courseId, groupId).snapshots(includeMetadataChanges: true).map((s) {
-        final data = s.data();
-        final serverTs = data?['serverUpdatedAt'];
-        // Estimate clock skew from fresh server snapshots only.
-        if (!s.metadata.isFromCache && serverTs is Timestamp) {
-          final measured = (serverTs.millisecondsSinceEpoch - DateTime.now().millisecondsSinceEpoch) / 1000;
-          // Server write happened before we received it, so only move the offset forward
-          // or correct large skews (> 2 s); avoids jitter from network delay.
-          if (measured > _offset || (measured - _offset).abs() > 2) _offset = measured;
-        }
-        return TimerSnapshot(SharedTimerState.fromMap(data),
-            fromCache: s.metadata.isFromCache, clockOffsetSec: _offset);
-      });
+  Stream<TimerSnapshot> watch(String courseId, String groupId) async* {
+    // A Firestore write timestamp describes an event in the past, not the
+    // current server time. Use a clock response and midpoint estimate instead.
+    try {
+      final before = DateTime.now().millisecondsSinceEpoch / 1000;
+      final result = await _functions.httpsCallable('server_clock').call();
+      final after = DateTime.now().millisecondsSinceEpoch / 1000;
+      final server = (result.data['epochSeconds'] as num).toDouble();
+      _offset = server - (before + after) / 2;
+    } catch (_) {
+      // Fall back to the device clock while offline.
+      _offset = 0;
+    }
+    yield* _ref(courseId, groupId)
+        .snapshots(includeMetadataChanges: true)
+        .map(
+          (s) => TimerSnapshot(
+            SharedTimerState.fromMap(s.data()),
+            fromCache: s.metadata.isFromCache,
+            clockOffsetSec: _offset,
+          ),
+        );
+  }
 
   /// Every call gets a fresh requestId so a retried delivery is applied once.
-  Future<void> action(String courseId, String groupId, String action, {int? durationSec}) async {
+  Future<void> action(
+    String courseId,
+    String groupId,
+    String action, {
+    int? durationSec,
+  }) async {
     await _functions.httpsCallable('timer_action').call({
       'courseId': courseId,
       'groupId': groupId,
@@ -55,7 +82,12 @@ class TimerRepository {
 }
 
 final timerRepositoryProvider = Provider<TimerRepository>(
-    (ref) => TimerRepository(FirebaseFirestore.instance, FirebaseFunctions.instanceFor(region: 'us-east1')));
+  (ref) => TimerRepository(
+    FirebaseFirestore.instance,
+    FirebaseFunctions.instanceFor(region: 'us-east1'),
+  ),
+);
 
 final timerProvider = StreamProvider.family<TimerSnapshot, (String, String)>(
-    (ref, ids) => ref.watch(timerRepositoryProvider).watch(ids.$1, ids.$2));
+  (ref, ids) => ref.watch(timerRepositoryProvider).watch(ids.$1, ids.$2),
+);

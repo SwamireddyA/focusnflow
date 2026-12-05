@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'features/auth/auth_gate.dart';
+import 'features/campus/campus_screens.dart';
 import 'features/planner/plan_screen.dart';
 import 'features/profile/profile_screen.dart';
 import 'features/timer/shared_timer_screen.dart';
@@ -208,16 +209,16 @@ final router = GoRouter(
         GoRoute(path: '/plan', builder: (context, state) => const PlanScreen()),
         GoRoute(
           path: '/spaces',
-          builder: (context, state) => const SpacesScreen(),
+          builder: (context, state) => const LiveSpacesScreen(),
         ),
         GoRoute(
           path: '/groups',
-          builder: (context, state) => const GroupsScreen(),
+          builder: (context, state) => const LiveGroupsScreen(),
           routes: [
             GoRoute(
               path: ':id',
               builder: (context, state) =>
-                  ChatScreen(groupId: state.pathParameters['id']!),
+                  LiveChatScreen(groupId: state.pathParameters['id']!, courseId: state.uri.queryParameters['course'] ?? ''),
               routes: [
                 // Shared focus timer (F6, Swamireddy). Course id has no spaces,
                 // e.g. CSC6520, matching courses/{courseId} in Firestore.

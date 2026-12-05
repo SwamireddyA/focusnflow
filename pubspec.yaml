@@ -44,6 +44,7 @@ dependencies:
   cloud_firestore: any
   cloud_functions: any
   firebase_remote_config: any
+  firebase_messaging: any
   intl: any
   uuid: any
 

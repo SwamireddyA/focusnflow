@@ -61,10 +61,9 @@ void main() {
     expect(find.text('This week'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.place_outlined).first);
     await tester.pumpAndSettle();
-    expect(find.text('Study spaces'), findsOneWidget);
-    expect(find.text('Library North 3F'), findsOneWidget);
+    expect(find.text('Sign in to view study spaces.'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.groups_outlined).first);
     await tester.pumpAndSettle();
-    expect(find.text('Study groups'), findsOneWidget);
+    expect(find.text('Sign in to view groups.'), findsOneWidget);
   });
 }

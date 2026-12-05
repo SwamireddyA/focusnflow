@@ -33,3 +33,7 @@ Course policy: AI is an assistant; every use is logged, reviewed, and explainabl
 ## Licensing
 
 OR-Tools (Apache 2.0), Firebase SDKs (Apache 2.0), Riverpod (MIT), uuid (MIT), intl (BSD). No copied third-party code.
+
+## 2026-12-05 — Campus integration
+
+- Gowtham used Codex to assist with the Firebase campus integration, tests, and documentation. The implementation and deployment should be reviewed and demonstrated by the team.

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../profile/onboarding_screen.dart';
+import '../notifications/push_registration.dart';
 import '../profile/profile_repository.dart';
 import 'auth_repository.dart';
 import 'sign_in_screen.dart';
@@ -22,16 +23,27 @@ class AuthGate extends ConsumerWidget {
     if (!ref.watch(authGateEnabledProvider)) return child;
     final auth = ref.watch(authStateProvider);
     return auth.when(
-      loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
+      loading: () =>
+          const Scaffold(body: Center(child: CircularProgressIndicator())),
       error: (e, _) => Scaffold(body: Center(child: Text('Sign-in error: $e'))),
       data: (user) {
         if (user == null) return const SignInScreen();
-        if (!user.emailVerified) return VerifyEmailScreen(email: user.email ?? '');
+        if (!user.emailVerified)
+          return VerifyEmailScreen(email: user.email ?? '');
         final profile = ref.watch(profileProvider);
         return profile.when(
-          loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
-          error: (e, _) => Scaffold(body: Center(child: Text('Could not load your profile: $e'))),
-          data: (p) => p == null ? const OnboardingScreen() : child,
+          loading: () =>
+              const Scaffold(body: Center(child: CircularProgressIndicator())),
+          error: (e, _) => Scaffold(
+            body: Center(child: Text('Could not load your profile: $e')),
+          ),
+          data: (p) => p == null
+              ? const OnboardingScreen()
+              : PushRegistration(
+                  key: ValueKey(user.uid),
+                  uid: user.uid,
+                  child: child,
+                ),
         );
       },
     );

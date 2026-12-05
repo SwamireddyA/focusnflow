@@ -67,6 +67,11 @@ service cloud.firestore {
           && t.status in ['open', 'done'];
       }
 
+      match /campus/{docId} {
+        allow read: if isOwner(uid);
+        allow write: if false;
+      }
+
       match /sessions/{sessionId} {           // personal focus-session log
         allow read: if isOwner(uid);
         allow create: if isOwner(uid)
@@ -102,13 +107,16 @@ service cloud.firestore {
       match /groups/{groupId} {
         allow read: if enrolledIn(courseId);
         allow create: if enrolledIn(courseId)
+          && request.resource.data.keys().hasOnly(['name', 'ownerId', 'memberIds', 'maxSize'])
           && request.resource.data.ownerId == request.auth.uid
           && request.resource.data.memberIds == [request.auth.uid]
           && request.resource.data.maxSize is int
           && request.resource.data.maxSize >= 2 && request.resource.data.maxSize <= 10
-          && request.resource.data.name is string && request.resource.data.name.size() <= 60;
+          && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 60;
         allow update: if isEdu() && resource.data.ownerId == request.auth.uid
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name']);
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
+          && request.resource.data.name is string && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 60;
         allow delete: if isEdu() && resource.data.ownerId == request.auth.uid;
         // joining, leaving, removal and owner transfer go through Cloud Functions
 

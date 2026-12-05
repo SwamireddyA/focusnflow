@@ -12,7 +12,7 @@
  features/timer     --callable------------>  timer_action   (Python, transaction)
                     <--Firestore stream----  courses/{c}/groups/{g}/timer/state (Function-written)
  lib/main.dart      app shell + router (Gowtham); Spaces, Groups, Chat screens
-                    (local demo data until wired to Firestore/Functions)
+                    (Firestore-backed campus screens and callable transactions)
 ```
 
 ## Layers

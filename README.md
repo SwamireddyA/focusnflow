@@ -4,7 +4,7 @@ Flutter + Firebase app with live study-space availability, course study groups, 
 
 **Team:** Swamireddy Ailuri (SwamireddyA) · Gowtham Revanur (Grevanur) · Graduate track
 **Firebase project:** `focusnflow-gsu-gr-2026` · Android package `edu.gsu.focusnflow`
-**Final deliverables:** Demo video: _link_ · Slide deck (.pptx): _link_ · APK: _GitHub Release link_
+**Final deliverables:** Add the team’s demo video, slide deck, and release APK links after they have been produced.
 
 ## Status
 
@@ -15,16 +15,16 @@ Flutter + Firebase app with live study-space availability, course study groups, 
 | AI study planner + offline basic plan (F7), CP-SAT optimizer (Master's) | Done: Cloud Function + Plan tab | Swamireddy |
 | Shared focus timer (F6, Must-Solve C4) | Done: Cloud Function + screen, opened from a group chat | Swamireddy |
 | Security rules + emulator tests, CI | Done | Swamireddy |
-| Rooms and occupancy (F2), groups (F3), chat (F4), sessions + FCM (F5) | UI done with **local demo data**; Firestore, Functions and rules wiring still to do | Gowtham |
-| Analytics, Crashlytics, Remote Config console setup, APK | To do | Gowtham |
+| Rooms and occupancy (F2), groups (F3), chat (F4), sessions + FCM (F5) | Firebase-backed implementation; deployment and multi-device verification required | Gowtham |
+| Analytics, Crashlytics, Remote Config console setup, APK | Console setup and release build remain to be completed | Gowtham |
 
-The Spaces and Groups screens still use in-memory demo data (labelled in the app). Don't demo them as live Firestore features until they're connected.
+Room check-ins and membership changes are transactional Cloud Functions. Messages and sessions stream from Firestore; session notifications are best effort. Sample room records are illustrative and must not be represented as verified live campus data. Deploy and test with real accounts before presenting shared features.
 
 ## Repository layout
 
 | Path | What | Owner |
 | --- | --- | --- |
-| `lib/main.dart` | App shell, router, Spaces, Groups and Chat screens, demo campus state | Gowtham |
+| `lib/main.dart`, `lib/features/campus/` | App shell and Firebase-backed Spaces, Groups, Chat and sessions | Gowtham |
 | `lib/features/auth`, `profile`, `core` | Sign-in, auth gate, onboarding, profile (F1) | Swamireddy |
 | `lib/features/planner` | Tasks, Plan tab, offline basic plan (F7) | Swamireddy |
 | `lib/features/timer` | Shared focus timer (F6) | Swamireddy |
@@ -40,7 +40,6 @@ Prerequisites: Flutter (stable), Python 3.12, Node 20, Java 21, Firebase CLI (`n
 
 ```bash
 git clone https://github.com/SwamireddyA/focusnflow && cd focusnflow
-git checkout feature/swamireddy-core
 flutter pub get
 firebase login
 firebase use default            # focusnflow-gsu-gr-2026 (from .firebaserc)
@@ -57,9 +56,12 @@ firebase deploy --only firestore,storage   # rules + indexes
 firebase deploy --only functions           # Python 3.12, us-east1
 ```
 
-Seed data in the console:
-- `courses/CSC6360` and `courses/CSC6520` with `{code: "CSC 6360"}`.
-- For the timer demo, until groups move to Firestore, also add `courses/CSC6520/groups/algorithms` with `{name: "Algorithms study group", ownerId: <uid>, memberIds: [<uid of each phone>], maxSize: 6}`.
+Seed sample courses and rooms with application-default credentials (or add your own records in the console):
+```bash
+pip install firebase-admin
+GOOGLE_CLOUD_PROJECT=focusnflow-gsu-gr-2026 python scripts/seed_demo.py
+```
+The script preserves existing records. The room names/capacities are examples; confirm them before use. On two verified .edu accounts, select the same course, create a group and join it from the second account.
 
 ## Run and test
 
@@ -73,7 +75,9 @@ python eval/run_eval.py 3               # full 3-way planner evaluation (about 5
 flutter build apk --release             # APK for the GitHub Release
 ```
 
-CI (`.github/workflows/ci.yml`) runs pytest, the rules tests and Flutter analyze/test on every push and pull request.
+CI (`.github/workflows/ci.yml`) runs pytest, the rules tests and Flutter analyze/test on every push and pull request. CI does not deploy Firebase, produce a release APK, or validate notifications and shared behavior on physical devices.
+
+Before submission, enable the Firebase services above, deploy rules/functions, seed appropriate rooms, and test two verified accounts: check in/out including a full room, join a group, exchange messages, accept a study session, and start/pause the same timer on both devices. Test a notification on a supported device. Confirm actual Firebase costs and billing before enabling paid services.
 
 ## Docs
 

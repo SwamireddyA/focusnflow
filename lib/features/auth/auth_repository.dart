@@ -1,4 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/validators.dart';
@@ -12,13 +14,20 @@ class AuthRepository {
   User? get currentUser => _auth.currentUser;
 
   Future<void> signIn(String email, String password) async {
-    await _auth.signInWithEmailAndPassword(email: email.trim(), password: password);
+    await _auth.signInWithEmailAndPassword(
+      email: email.trim(),
+      password: password,
+    );
   }
 
   Future<void> signUp(String email, String password) async {
     final error = Validators.campusEmail(email);
-    if (error != null) throw FirebaseAuthException(code: 'not-campus-email', message: error);
-    final cred = await _auth.createUserWithEmailAndPassword(email: email.trim(), password: password);
+    if (error != null)
+      throw FirebaseAuthException(code: 'not-campus-email', message: error);
+    final cred = await _auth.createUserWithEmailAndPassword(
+      email: email.trim(),
+      password: password,
+    );
     await cred.user?.sendEmailVerification();
   }
 
@@ -29,11 +38,15 @@ class AuthRepository {
     final email = cred.user?.email ?? '';
     if (Validators.campusEmail(email) != null) {
       await _auth.signOut();
-      throw FirebaseAuthException(code: 'not-campus-email', message: 'Use your .edu Google account');
+      throw FirebaseAuthException(
+        code: 'not-campus-email',
+        message: 'Use your .edu Google account',
+      );
     }
   }
 
-  Future<void> resendVerification() async => _auth.currentUser?.sendEmailVerification();
+  Future<void> resendVerification() async =>
+      _auth.currentUser?.sendEmailVerification();
 
   /// Reload so `emailVerified` updates and refresh the ID token so security
   /// rules see `email_verified == true` right away.
@@ -43,7 +56,20 @@ class AuthRepository {
     return _auth.currentUser?.emailVerified ?? false;
   }
 
-  Future<void> signOut() => _auth.signOut();
+  Future<void> signOut() async {
+    final uid = _auth.currentUser?.uid;
+    try {
+      final token = await FirebaseMessaging.instance.getToken();
+      if (uid != null && token != null) {
+        await FirebaseFirestore.instance.collection('users').doc(uid).update({
+          'fcmTokens': FieldValue.arrayRemove([token]),
+        });
+      }
+    } catch (_) {
+      // Sign-out remains available offline.
+    }
+    await _auth.signOut();
+  }
 
   static String friendlyError(Object e) {
     if (e is FirebaseAuthException) {
@@ -67,5 +93,9 @@ class AuthRepository {
   }
 }
 
-final authRepositoryProvider = Provider<AuthRepository>((ref) => AuthRepository(FirebaseAuth.instance));
-final authStateProvider = StreamProvider<User?>((ref) => ref.watch(authRepositoryProvider).authStateChanges());
+final authRepositoryProvider = Provider<AuthRepository>(
+  (ref) => AuthRepository(FirebaseAuth.instance),
+);
+final authStateProvider = StreamProvider<User?>(
+  (ref) => ref.watch(authRepositoryProvider).authStateChanges(),
+);
