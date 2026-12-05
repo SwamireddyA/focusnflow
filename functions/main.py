@@ -356,35 +356,41 @@ def _notify_group(event, sender, title, body):
         marker.create({"createdAt": firestore.SERVER_TIMESTAMP})
     except AlreadyExists:
         return
-    course, group_id = event.params["courseId"], event.params["groupId"]
-    group = db.collection("courses").document(course).collection("groups").document(group_id).get()
-    if not group.exists or group.to_dict().get("deleting", False):
-        return
-    tokens = set()
-    for member in group.to_dict().get("memberIds", []):
-        if member == sender:
-            continue
-        profile = db.collection("users").document(member).get().to_dict() or {}
-        tokens.update(profile.get("fcmTokens", []))
-    if tokens:
-        messaging.send_each_for_multicast(messaging.MulticastMessage(
-            tokens=list(tokens)[:500], notification=messaging.Notification(title=title, body=body),
-            data={"courseId": course, "groupId": group_id}))
+    try:
+        course, group_id = event.params["courseId"], event.params["groupId"]
+        group = db.collection("courses").document(course).collection("groups").document(group_id).get()
+        if not group.exists or group.to_dict().get("deleting", False):
+            return
+        tokens = set()
+        for member in group.to_dict().get("memberIds", []):
+            if member == sender:
+                continue
+            profile = db.collection("users").document(member).get().to_dict() or {}
+            tokens.update(profile.get("fcmTokens", []))
+        if tokens:
+            messaging.send_each_for_multicast(messaging.MulticastMessage(
+                tokens=list(tokens)[:500], notification=messaging.Notification(title=title, body=body),
+                data={"courseId": course, "groupId": group_id}))
+    except Exception:
+        # Permit a trigger retry when the attempt raises. A send may already
+        # have reached a device, so retries can still result in duplicates.
+        marker.delete()
+        raise
 
 
-@firestore_fn.on_document_created(document="courses/{courseId}/groups/{groupId}/messages/{messageId}", region=REGION)
+@firestore_fn.on_document_created(document="courses/{courseId}/groups/{groupId}/messages/{messageId}", region=REGION, retry=True)
 def notify_group_message(event: firestore_fn.Event[firestore_fn.DocumentSnapshot | None]) -> None:
     if event.data:
         _notify_group(event, event.data.to_dict().get("senderId"), "New group message", "A group member sent a message.")
 
 
-@firestore_fn.on_document_created(document="courses/{courseId}/groups/{groupId}/studySessions/{sessionId}", region=REGION)
+@firestore_fn.on_document_created(document="courses/{courseId}/groups/{groupId}/studySessions/{sessionId}", region=REGION, retry=True)
 def notify_new_session(event: firestore_fn.Event[firestore_fn.DocumentSnapshot | None]) -> None:
     if event.data:
         _notify_group(event, event.data.to_dict().get("createdBy"), "New study session", "Your group scheduled a study session.")
 
 
-@firestore_fn.on_document_updated(document="courses/{courseId}/groups/{groupId}/studySessions/{sessionId}", region=REGION)
+@firestore_fn.on_document_updated(document="courses/{courseId}/groups/{groupId}/studySessions/{sessionId}", region=REGION, retry=True)
 def notify_session_revision(event: firestore_fn.Event[firestore_fn.Change[firestore_fn.DocumentSnapshot] | None]) -> None:
     if not event.data:
         return
