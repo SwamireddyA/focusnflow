@@ -48,7 +48,14 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
     }
     try {
       if (minutes == null) { await repo.markDone(uid, task.id); }
-      else { await repo.completeWithDuration(uid, task.id, minutes); }
+      else {
+        await repo.completeWithDuration(uid, task.id, minutes);
+        try {
+          await FirebaseAnalytics.instance.logEvent(name: 'session_completed', parameters: {'minutes': minutes});
+        } catch (_) {
+          // Analytics must not prevent task completion.
+        }
+      }
     } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not complete the task. Try again.')));
     }
