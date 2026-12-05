@@ -76,6 +76,12 @@ service cloud.firestore {
         allow read: if isOwner(uid);
         allow create: if isOwner(uid)
           && request.resource.data.keys().hasOnly(['taskId', 'startedAt', 'minutes', 'completed'])
+          && request.resource.data.taskId is string
+          && request.resource.data.taskId == sessionId
+          && request.resource.data.startedAt is timestamp
+          && request.resource.data.startedAt <= request.time
+          && request.resource.data.completed == true
+          && getAfter(/databases/$(database)/documents/users/$(uid)/tasks/$(sessionId)).data.status == 'done'
           && request.resource.data.minutes is int
           && request.resource.data.minutes > 0 && request.resource.data.minutes <= 300;
         allow update, delete: if false;

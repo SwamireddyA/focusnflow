@@ -5,7 +5,7 @@ import {
   initializeTestEnvironment, assertSucceeds, assertFails,
 } from '@firebase/rules-unit-testing';
 import {
-  doc, getDoc, setDoc, updateDoc, Timestamp, serverTimestamp,
+  doc, getDoc, setDoc, updateDoc, Timestamp, serverTimestamp, writeBatch,
 } from 'firebase/firestore';
 
 let env;
@@ -79,6 +79,18 @@ describe('F1 auth + profile', () => {
 });
 
 describe('tasks (planner input)', () => {
+  it('records one completed-task duration atomically and rejects invalid reports', async () => {
+    const d = db('alice', alice);
+    await assertSucceeds(setDoc(doc(d, 'users/alice/tasks/t1'), task()));
+    const session = {taskId: 't1', startedAt: Timestamp.fromMillis(Date.now() - 60000), minutes: 30, completed: true};
+    await assertFails(setDoc(doc(d, 'users/alice/sessions/t1'), session));
+    const batch = writeBatch(d);
+    batch.update(doc(d, 'users/alice/tasks/t1'), {status: 'done'});
+    batch.set(doc(d, 'users/alice/sessions/t1'), session);
+    await assertSucceeds(batch.commit());
+    await assertFails(setDoc(doc(d, 'users/alice/sessions/t1'), session));
+    await assertFails(setDoc(doc(d, 'users/alice/sessions/other'), {...session, taskId: 'other'}));
+  });
   it('valid task accepted; past due date, bad difficulty, huge estimate rejected', async () => {
     const d = db('alice', alice);
     await assertSucceeds(setDoc(doc(d, 'users/alice/tasks/t1'), task()));
