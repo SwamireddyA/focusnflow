@@ -14,7 +14,7 @@ This document records outstanding work, not proof of deployment or submission re
 
 ## Product and evidence gaps
 
-- The planner evaluation uses synthetic inputs. A missing estimate can use the median of at least three explicitly reported completed-task durations from the same course; this new behavior still needs evaluation and live verification. The app shows basic room suggestions, but personalized group recommendations and the complete Master's feature are not yet established.
+- The planner evaluation uses synthetic inputs. A missing estimate can use the median of at least three explicitly reported completed-task durations from the same course. A small synthetic estimation check is documented in `docs/evaluation.md`; realistic evaluation and live verification remain. The app shows basic room suggestions, but personalized group recommendations and the complete Master's feature are not yet established.
 - Common availability suggestions have code but require all members to use the same local time zone and need device verification. Real campus map integration, a full account deletion process and robust notification retries remain incomplete. Session conflicts and expiry have code but still require concurrency and emulator testing. The last group member cannot leave without deleting the group; the app has no safe group deletion workflow yet.
 - The proposal calls for two-device timer synchronization, offline message recovery, room-capacity concurrency and session-change demonstrations. Capture actual results and limitations; passing unit tests is not evidence of these device scenarios.
 - A tested APK, accessible slide deck and 20–25 minute video are still needed. Add their real links to the README only after creation and test access as a grader.

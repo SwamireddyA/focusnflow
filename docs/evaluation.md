@@ -89,4 +89,4 @@ Daily cap 6 h, a break after 90 minutes of difficulty 4-5 work, a 24 h risk wind
 
 * All data are synthetic; there is no real-student validation yet.
 * The evaluator measures the plan, not whether students follow it.
-* The recorded results predate the optional course-history estimate. The current app can use a median of at least three explicitly reported completed-task durations for missing estimates in the same course. This is a simple user-reported heuristic, not a validated prediction; the comparison above has not evaluated it.
+* The recorded scheduler results predate the optional course-history estimate. The app can use a median of at least three explicitly reported completed-task durations for missing estimates in the same course. A separate five-case synthetic check (`python3 eval/history_estimates.py`) gives mean absolute errors of 1.40 hours for history and 0.80 hours for the difficulty-3 default. The history heuristic is worse on this small illustrative set: one case predicts 1 hour for a 4-hour task. This does not establish real-student accuracy or show how estimate errors affect the optimizer; more data and evaluation are needed.
