@@ -44,8 +44,11 @@ def generate_plan(req: https_fn.CallableRequest) -> dict:
     if mode not in ("baseline", "heuristic", "optimizer"):
         raise https_fn.HttpsError(Err.INVALID_ARGUMENT, "Unknown planner mode.")
     try:
-        week_start = plan_adapter.parse_week_start(str(data["weekStart"]), int(data.get("tzOffsetMinutes", 0)))
-    except (KeyError, ValueError):
+        tz_offset = int(data.get("tzOffsetMinutes", 0))
+        if not -720 <= tz_offset <= 840:
+            raise ValueError("Invalid UTC offset")
+        week_start = plan_adapter.parse_week_start(str(data["weekStart"]), tz_offset)
+    except (KeyError, ValueError, TypeError, OverflowError):
         raise https_fn.HttpsError(Err.INVALID_ARGUMENT, "weekStart must be YYYY-MM-DD.")
 
     db = firestore.client()
@@ -59,7 +62,7 @@ def generate_plan(req: https_fn.CallableRequest) -> dict:
     problem = plan_adapter.build_problem(profile, tasks, sessions, week_start, now)
     result = solve(problem, mode=mode, time_limit_s=5.0)
 
-    week_id = week_start.strftime("%Y-%m-%d")
+    week_id = plan_adapter.plan_week_id(week_start, tz_offset)
     doc = plan_adapter.plan_document(result, week_start)
     doc["generatedAt"] = firestore.SERVER_TIMESTAMP
     # Deterministic document id: a retried call overwrites the same plan (idempotent).

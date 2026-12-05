@@ -80,3 +80,8 @@ def parse_week_start(value: str, tz_offset_minutes: int = 0) -> datetime:
     """'2026-11-30' in the user's local zone -> aware UTC datetime at local midnight."""
     d = datetime.strptime(value, "%Y-%m-%d")
     return (d - timedelta(minutes=tz_offset_minutes)).replace(tzinfo=timezone.utc)
+
+
+def plan_week_id(week_start: datetime, tz_offset_minutes: int) -> str:
+    """Use the local calendar date, matching the Flutter plan document ID."""
+    return (week_start + timedelta(minutes=tz_offset_minutes)).strftime("%Y-%m-%d")

@@ -6,6 +6,12 @@ import plan_adapter as pa
 from timer_logic import TimerError, apply_action, remaining_seconds
 
 
+def test_plan_week_id_uses_local_date_for_both_utc_offset_directions():
+    for offset in (240, -300, 0, 840):
+        week = pa.parse_week_start("2026-12-07", offset)
+        assert pa.plan_week_id(week, offset) == "2026-12-07"
+
+
 # ---------- shared timer (F6 / Must-Solve C4) ----------
 
 def test_start_pause_resume_end_keeps_correct_remaining_time():
