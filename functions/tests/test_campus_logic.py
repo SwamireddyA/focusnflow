@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
-from campus_logic import overlaps, common_availability
+from campus_logic import overlaps, common_availability, active_session_member
 
 
 def test_session_overlap_boundaries():
@@ -10,6 +10,12 @@ def test_session_overlap_boundaries():
     assert overlaps(start, end, start, end)
     assert not overlaps(start, end, end, end + timedelta(hours=1))
     assert not overlaps(start, end, start - timedelta(hours=1), start)
+
+
+def test_old_session_acceptance_requires_current_group_membership():
+    assert active_session_member({'memberIds': ['alice']}, 'alice')
+    assert not active_session_member({'memberIds': ['alice']}, 'bob')
+    assert not active_session_member(None, 'alice')
 
 
 def test_common_availability_requires_all_members_and_complete_hour():

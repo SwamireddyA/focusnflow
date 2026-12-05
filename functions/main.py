@@ -17,7 +17,7 @@ from firebase_functions import https_fn, options, firestore_fn, scheduler_fn
 
 import plan_adapter
 import timer_logic
-from campus_logic import common_availability, overlaps
+from campus_logic import active_session_member, common_availability, overlaps
 
 initialize_app()
 REGION = "us-east1"
@@ -55,8 +55,12 @@ def generate_plan(req: https_fn.CallableRequest) -> dict:
     user_ref = db.collection("users").document(uid)
     profile = (user_ref.get().to_dict() or {})
     tasks = [{"id": d.id, **d.to_dict()} for d in user_ref.collection("tasks").stream()]
-    sessions = [d.to_dict() for d in db.collection_group("studySessions")
-                .where("acceptedBy", "array_contains", uid).where("status", "==", "accepted").stream()]
+    sessions = []
+    for doc in db.collection_group("studySessions").where("acceptedBy", "array_contains", uid).where("status", "==", "accepted").stream():
+        group_ref = doc.reference.parent.parent
+        group = group_ref.get() if group_ref else None
+        if group and group.exists and active_session_member(group.to_dict(), uid):
+            sessions.append(doc.to_dict())
     focus_history = [d.to_dict() for d in user_ref.collection("sessions")
                      .order_by("startedAt", direction=firestore.Query.DESCENDING).limit(500).stream()]
 
@@ -240,6 +244,10 @@ def campus_action(req: https_fn.CallableRequest) -> dict:
                 query = db.collection_group("studySessions").where("acceptedBy", "array_contains", person).where("status", "==", "accepted")
                 for existing in query.stream(transaction=tx):
                     if session_ref is not None and existing.reference.path == session_ref.path:
+                        continue
+                    existing_group_ref = existing.reference.parent.parent
+                    existing_group = existing_group_ref.get(transaction=tx) if existing_group_ref else None
+                    if not existing_group or not existing_group.exists or not active_session_member(existing_group.to_dict(), person):
                         continue
                     other = existing.to_dict()
                     if other.get("start") and other.get("end") and overlaps(candidate["start"], candidate["end"], other["start"], other["end"]):

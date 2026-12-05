@@ -6,6 +6,11 @@ def overlaps(start, end, other_start, other_end):
     return start < other_end and other_start < end
 
 
+def active_session_member(group, uid):
+    """A historic acceptance is valid only while the user remains a member."""
+    return bool(group) and uid in (group.get('memberIds') or [])
+
+
 def common_availability(profiles, duration=60, limit=3):
     """Return shared recurring local-time windows on a 30-minute grid."""
     if not profiles or duration <= 0 or limit <= 0:
