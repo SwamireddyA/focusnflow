@@ -12,6 +12,12 @@ def test_plan_week_id_uses_local_date_for_both_utc_offset_directions():
         assert pa.plan_week_id(week, offset) == "2026-12-07"
 
 
+def test_availability_excludes_partial_half_hour_slots():
+    week = datetime(2026, 12, 7, tzinfo=timezone.utc)
+    slots = pa.availability_slots([{"weekday": 0, "startMinute": 491, "endMinute": 559}], week)
+    assert slots == [17, 353]
+
+
 # ---------- shared timer (F6 / Must-Solve C4) ----------
 
 def test_start_pause_resume_end_keeps_correct_remaining_time():

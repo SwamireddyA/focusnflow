@@ -31,7 +31,8 @@ def availability_slots(pattern: Iterable[Dict[str, int]], week_start: datetime) 
             continue
         for week in range(HORIZON_DAYS // 7):
             base = (week * 7 + wd) * SLOTS_PER_DAY
-            out.update(range(base + a // 30, base + (b + 29) // 30))
+            # Only include full slots inside the declared window.
+            out.update(range(base + (a + 29) // 30, base + b // 30))
     return sorted(s for s in out if 0 <= s < HORIZON_DAYS * SLOTS_PER_DAY)
 
 
