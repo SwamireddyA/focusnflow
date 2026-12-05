@@ -37,6 +37,16 @@ class PlannerRepository {
 
   Future<void> markDone(String uid, String taskId) => _tasks(uid).doc(taskId).update({'status': 'done'});
 
+  Future<void> completeWithDuration(String uid, String taskId, int minutes) async {
+    final batch = _db.batch();
+    batch.update(_tasks(uid).doc(taskId), {'status': 'done'});
+    batch.set(_db.collection('users').doc(uid).collection('sessions').doc(taskId), {
+      'taskId': taskId, 'startedAt': Timestamp.fromDate(DateTime.now().subtract(Duration(minutes: minutes))),
+      'minutes': minutes, 'completed': true,
+    });
+    await batch.commit();
+  }
+
   Future<void> deleteTask(String uid, String taskId) => _tasks(uid).doc(taskId).delete();
 
   Stream<StudyPlan?> watchPlan(String uid, DateTime weekStart) => _db

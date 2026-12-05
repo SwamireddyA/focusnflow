@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -10,6 +11,12 @@ import '../auth/auth_repository.dart';
 
 final _db = FirebaseFirestore.instance;
 final _functions = FirebaseFunctions.instanceFor(region: 'us-east1');
+
+String roomAvailability({required int? occupancy, required int capacity, required DateTime? lastReport, required DateTime now}) {
+  if (occupancy == null || lastReport == null) return 'Unknown';
+  if (now.difference(lastReport) > const Duration(minutes: 15)) return 'Stale';
+  return occupancy >= capacity ? 'Full' : 'Available';
+}
 
 Future<void> _action(Map<String, dynamic> data) async {
   await _functions.httpsCallable('campus_action').call(data);
@@ -25,11 +32,19 @@ void _error(BuildContext context, Object e) {
   }
 }
 
-class LiveSpacesScreen extends ConsumerWidget {
+class LiveSpacesScreen extends ConsumerStatefulWidget {
   const LiveSpacesScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<LiveSpacesScreen> createState() => _LiveSpacesScreenState();
+}
+
+class _LiveSpacesScreenState extends ConsumerState<LiveSpacesScreen> {
+  bool fourSeats = false;
+  String? amenity;
+
+  @override
+  Widget build(BuildContext context) {
     final user = ref.watch(authStateProvider).value;
     if (user == null)
       return const Center(child: Text('Sign in to view study spaces.'));
@@ -51,7 +66,14 @@ class LiveSpacesScreen extends ConsumerWidget {
                   );
                 if (!snapshot.hasData || !active.hasData)
                   return const Center(child: CircularProgressIndicator());
-                final rooms = snapshot.data!.docs;
+                final rooms = snapshot.data!.docs.where((doc) {
+                  final room = doc.data();
+                  final capacity = (room['capacity'] as num?)?.toInt() ?? 0;
+                  final count = (room['occupancy'] as num?)?.toInt();
+                  final amenities = List<String>.from(room['amenities'] ?? []);
+                  return (!fourSeats || (count != null && capacity - count >= 4)) &&
+                      (amenity == null || amenities.contains(amenity));
+                }).toList();
                 final current = active.data!.data()?['roomId'];
                 return ListView(
                   padding: const EdgeInsets.all(18),
@@ -62,10 +84,17 @@ class LiveSpacesScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 8),
                     const Text('Availability is based on student check-ins.'),
+                    Wrap(spacing: 8, children: [
+                      FilterChip(label: const Text('4+ open seats'), selected: fourSeats,
+                        onSelected: (v) => setState(() => fourSeats = v)),
+                      for (final option in const ['Quiet', 'Outlets', 'Whiteboard'])
+                        FilterChip(label: Text(option), selected: amenity == option,
+                          onSelected: (v) => setState(() => amenity = v ? option : null)),
+                    ]),
                     if (rooms.isEmpty)
                       const Padding(
                         padding: EdgeInsets.all(24),
-                        child: Text('No study spaces have been added yet.'),
+                        child: Text('No study spaces match these filters.'),
                       ),
                     for (final doc in rooms)
                       Builder(
@@ -77,16 +106,14 @@ class LiveSpacesScreen extends ConsumerWidget {
                               (room['capacity'] as num?)?.toInt() ?? 0;
                           final last = (room['lastReportAt'] as Timestamp?)
                               ?.toDate();
-                          final stale =
-                              last == null ||
-                              DateTime.now().difference(last) >
-                                  const Duration(minutes: 15);
+                          final status = roomAvailability(occupancy: (room['occupancy'] as num?)?.toInt(),
+                            capacity: capacity, lastReport: last, now: DateTime.now());
                           final here = current == doc.id;
                           return Card(
                             child: ListTile(
                               title: Text(room['name'] as String? ?? doc.id),
                               subtitle: Text(
-                                '${room['building'] ?? ''}\n$count / $capacity occupied${stale ? ' · report may be stale' : ''}',
+                                '${room['building'] ?? ''}\n$status · ${room['occupancy'] == null ? 'No occupancy report' : '$count / $capacity occupied'}\n${(room['amenities'] as List? ?? []).join(' · ')}',
                               ),
                               isThreeLine: true,
                               trailing: FilledButton.tonal(
@@ -209,6 +236,9 @@ class LiveGroupsScreen extends ConsumerWidget {
                                                 'courseId': course,
                                                 'groupId': doc.id,
                                               });
+                                            if (!joined) {
+                                              try { await FirebaseAnalytics.instance.logEvent(name: 'group_joined'); } catch (_) {}
+                                            }
                                             if (context.mounted) {
                                               context.go(
                                                 Uri(
@@ -353,7 +383,7 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
     }
   }
 
-  Future<void> propose() async {
+  Future<void> propose([String? sessionId]) async {
     final day = await showDatePicker(
       context: context,
       firstDate: DateTime.now(),
@@ -375,12 +405,57 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
     );
     try {
       await _action({
-        'action': 'propose_session',
+        'action': sessionId == null ? 'propose_session' : 'revise_session',
+        if (sessionId != null) 'sessionId': sessionId,
         'courseId': widget.courseId,
         'groupId': widget.groupId,
         'start': start.toUtc().toIso8601String(),
         'end': start.add(const Duration(hours: 1)).toUtc().toIso8601String(),
       });
+    } catch (e) {
+      if (mounted) _error(context, e);
+    }
+  }
+
+  Future<void> showContacts() async {
+    try {
+      final result = await _functions.httpsCallable('group_contacts').call({
+        'courseId': widget.courseId, 'groupId': widget.groupId,
+      });
+      final contacts = List<Map<String, dynamic>>.from(
+        (result.data['contacts'] as List).map((v) => Map<String, dynamic>.from(v as Map)),
+      );
+      if (!mounted) return;
+      await showDialog<void>(context: context, builder: (dialog) => AlertDialog(
+        title: const Text('Group contacts'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          for (final contact in contacts)
+            ListTile(title: Text(contact['displayName'] as String),
+              subtitle: Text(contact['email'] as String? ?? 'Email not shared')),
+        ])),
+        actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Close'))],
+      ));
+    } catch (e) {
+      if (mounted) _error(context, e);
+    }
+  }
+
+  Future<void> showAvailability() async {
+    try {
+      final response = await _functions.httpsCallable('group_availability').call({
+        'courseId': widget.courseId, 'groupId': widget.groupId,
+      });
+      final slots = response.data['slots'] as List;
+      if (!mounted) return;
+      const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+      String clock(int minute) => '${(minute ~/ 60).toString().padLeft(2, '0')}:${(minute % 60).toString().padLeft(2, '0')}';
+      await showDialog<void>(context: context, builder: (dialog) => AlertDialog(
+        title: const Text('Common weekly availability'),
+        content: Text(slots.isEmpty
+          ? 'No shared one-hour windows were found. Members can update their availability in Profile.'
+          : '${slots.map((s) => '${days[s['weekday'] as int]} ${clock(s['startMinute'] as int)}–${clock(s['endMinute'] as int)}').join('\n')}\n\nTimes are recurring local-time preferences. Existing session conflicts are checked when proposing.'),
+        actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Close'))],
+      ));
     } catch (e) {
       if (mounted) _error(context, e);
     }
@@ -418,10 +493,33 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    IconButton(tooltip: 'Group contacts', icon: const Icon(Icons.people_outline), onPressed: showContacts),
+                    IconButton(tooltip: 'Common availability', icon: const Icon(Icons.event_available), onPressed: showAvailability),
+                    PopupMenuButton<String>(
+                      onSelected: (value) async {
+                        try {
+                          await _action({
+                            'action': value == 'leave' ? 'leave' : 'remove_member',
+                            'courseId': widget.courseId,
+                            'groupId': widget.groupId,
+                            if (value != 'leave') 'memberId': value,
+                          });
+                          if (value == 'leave' && context.mounted) context.go('/groups');
+                        } catch (e) {
+                          if (context.mounted) _error(context, e);
+                        }
+                      },
+                      itemBuilder: (_) => [
+                        const PopupMenuItem(value: 'leave', child: Text('Leave group')),
+                        if (g['ownerId'] == uid)
+                          for (final member in (g['memberIds'] as List).where((m) => m != uid))
+                            PopupMenuItem(value: member as String, child: Text('Remove member: $member')),
+                      ],
+                    ),
                     IconButton(
                       tooltip: 'Propose a one-hour session',
                       icon: const Icon(Icons.event),
-                      onPressed: propose,
+                      onPressed: () => propose(),
                     ),
                     IconButton(
                       tooltip: 'Shared focus timer',
@@ -491,6 +589,9 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
                                           accepted ? 'Decline' : 'Accept',
                                         ),
                                       ),
+                                      if (data['createdBy'] == uid)
+                                        IconButton(tooltip: 'Revise session', icon: const Icon(Icons.edit_calendar),
+                                          onPressed: () => propose(s.id)),
                                     ],
                                   ),
                                 ),
@@ -534,6 +635,19 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
                                     ? 'You'
                                     : 'Group member',
                               ),
+                              trailing: m.data()['senderId'] == uid && m.data()['deleted'] != true
+                                  ? IconButton(
+                                      tooltip: 'Delete message',
+                                      icon: const Icon(Icons.delete_outline),
+                                      onPressed: () async {
+                                        try {
+                                          await m.reference.update({'text': '', 'deleted': true});
+                                        } catch (e) {
+                                          if (context.mounted) _error(context, e);
+                                        }
+                                      },
+                                    )
+                                  : null,
                             ),
                           ),
                       ],

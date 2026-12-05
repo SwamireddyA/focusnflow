@@ -87,15 +87,13 @@ service cloud.firestore {
       }
     }
 
-    // Minimal profile other students may see; email only if the owner opted in.
+    // Public profiles contain no contact information. Existing documents with
+    // an email remain readable only by their owner until resaved without it.
     match /publicProfiles/{uid} {
-      allow read: if isEdu();
+      allow read: if isOwner(uid) || (isEdu() && !('email' in resource.data));
       allow create, update: if isOwner(uid)
-        && request.resource.data.keys().hasOnly(['displayName', 'email'])
-        && request.resource.data.displayName is string
-        && (!('email' in request.resource.data)
-            || (request.resource.data.email == request.auth.token.email
-                && getAfter(/databases/$(database)/documents/users/$(uid)).data.contactPrefs.showEmail == true));
+        && request.resource.data.keys().hasOnly(['displayName'])
+        && request.resource.data.displayName is string;
       allow delete: if isOwner(uid);
     }
 
@@ -149,10 +147,8 @@ service cloud.firestore {
       }
     }
 
-    // Collection-group query used by generate_plan runs with Admin SDK; members read via path above.
-    match /{path=**}/studySessions/{sessionId} {
-      allow read: if isEdu() && request.auth.uid in resource.data.get('acceptedBy', []);
-    }
+    // The planner's collection-group query uses the Admin SDK. Client reads go
+    // through the group path above so removed members lose access immediately.
 
     // ---------- rooms and occupancy ----------
     match /rooms/{roomId} {

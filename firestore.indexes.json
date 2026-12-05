@@ -1,6 +1,14 @@
 {
   "indexes": [
     {
+      "collectionGroup": "studySessions",
+      "queryScope": "COLLECTION_GROUP",
+      "fields": [
+        { "fieldPath": "acceptedBy", "arrayConfig": "CONTAINS" },
+        { "fieldPath": "status", "order": "ASCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "tasks",
       "queryScope": "COLLECTION",
       "fields": [
@@ -17,6 +25,13 @@
     }
   ],
   "fieldOverrides": [
+    {
+      "collectionGroup": "checkins",
+      "fieldPath": "expiresAt",
+      "indexes": [
+        { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }
+      ]
+    },
     {
       "collectionGroup": "studySessions",
       "fieldPath": "acceptedBy",

@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -13,6 +15,13 @@ import 'firebase_options.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  if (!kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS)) {
+    FlutterError.onError = FirebaseCrashlytics.instance.recordFlutterFatalError;
+    PlatformDispatcher.instance.onError = (error, stack) {
+      FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
+      return true;
+    };
+  }
   // Offline-first: reads come from the cache and writes queue until reconnect.
   FirebaseFirestore.instance.settings = const Settings(persistenceEnabled: true);
   runApp(const ProviderScope(child: FocusNFlowApp()));
@@ -251,7 +260,7 @@ class FocusNFlowApp extends StatelessWidget {
     routerConfig: router,
     debugShowCheckedModeBanner: false,
     // Sign in, verify email and onboarding come before the tabs (F1).
-    builder: (context, child) => AuthGate(child: child ?? const SizedBox.shrink()),
+    builder: (context, child) => AuthGate(child: child ?? const SizedBox.shrink(), onNotificationOpen: router.go),
     theme: ThemeData(
       useMaterial3: true,
       scaffoldBackgroundColor: canvas,

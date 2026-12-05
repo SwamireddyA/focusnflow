@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:firebase_analytics/firebase_analytics.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../auth/auth_repository.dart';
 import '../profile/profile_repository.dart';
@@ -23,6 +25,35 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
   StudyPlan? _localPlan; // set when the server could not be reached
   String? _error;
 
+  Future<void> _completeTask(TaskItem task) async {
+    final controller = TextEditingController();
+    final result = await showDialog<String>(context: context, builder: (dialog) => AlertDialog(
+      title: const Text('Complete task'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Text('Optionally report how many minutes this task took. Three reported tasks in a course can inform future estimates.'),
+        TextField(controller: controller, keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'Total minutes (1–300, optional)')),
+      ]),
+      actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(dialog, controller.text.trim()), child: const Text('Complete'))],
+    ));
+    controller.dispose();
+    if (result == null || !mounted) return;
+    final uid = ref.read(authRepositoryProvider).currentUser!.uid;
+    final repo = ref.read(plannerRepositoryProvider);
+    final minutes = int.tryParse(result);
+    if (result.isNotEmpty && (minutes == null || minutes < 1 || minutes > 300)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter a number from 1 to 300.')));
+      return;
+    }
+    try {
+      if (minutes == null) { await repo.markDone(uid, task.id); }
+      else { await repo.completeWithDuration(uid, task.id, minutes); }
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not complete the task. Try again.')));
+    }
+  }
+
   Future<void> _generate() async {
     final repo = ref.read(plannerRepositoryProvider);
     final profile = ref.read(profileProvider).value;
@@ -39,6 +70,12 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
         tasks: tasks,
         availability: profile.availability,
       );
+      try {
+        await FirebaseAnalytics.instance.logEvent(name: 'plan_generated', parameters: {
+          'mode': _smart ? repo.smartMode() : 'baseline',
+          'fallback': local != null ? 1 : 0,
+        });
+      } catch (_) { /* Analytics must not block planning. */ }
       if (mounted) setState(() => _localPlan = local);
     } catch (e) {
       if (mounted) setState(() => _error = 'Could not make a plan: $e');
@@ -102,6 +139,7 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
               const _Banner(text: 'The optimizer timed out, so the faster planner was used.'),
             for (final i in plan.issues) _Banner(text: i.message, error: i.severity == 'error'),
             _Stats(plan: plan),
+            const _SuggestedRooms(),
             ..._dayGroups(plan, byId),
             if (plan.unscheduledHours.isNotEmpty)
               Card(
@@ -124,13 +162,11 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
               contentPadding: EdgeInsets.zero,
               title: Text(t.title),
               subtitle: Text('${t.courseId} - due ${DateFormat('EEE MMM d, h:mm a').format(t.dueAt)} - '
-                  '${t.estHours == null ? '~${t.effectiveHours} h (estimated)' : '${t.estHours} h'} - difficulty ${t.difficulty}'),
+                  '${t.estHours == null ? 'Estimate chosen when planning' : '${t.estHours} h'} - difficulty ${t.difficulty}'),
               trailing: IconButton(
                 tooltip: 'Mark done',
                 icon: const Icon(Icons.check_circle_outline),
-                onPressed: () => ref
-                    .read(plannerRepositoryProvider)
-                    .markDone(ref.read(authRepositoryProvider).currentUser!.uid, t.id),
+                onPressed: () => _completeTask(t),
               ),
             ),
           const SizedBox(height: 8),
@@ -167,6 +203,40 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
     }
     return out;
   }
+}
+
+/// Suggestions use the latest reported room data, not a reservation.
+class _SuggestedRooms extends StatelessWidget {
+  const _SuggestedRooms();
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+    stream: FirebaseFirestore.instance.collection('rooms').snapshots(),
+    builder: (context, snapshot) {
+      if (snapshot.hasError) return const Text('Room suggestions are unavailable.');
+      if (!snapshot.hasData) return const SizedBox.shrink();
+      final now = DateTime.now();
+      final rooms = snapshot.data!.docs.where((doc) {
+        final room = doc.data();
+        final last = (room['lastReportAt'] as Timestamp?)?.toDate();
+        final capacity = (room['capacity'] as num?)?.toInt() ?? 0;
+        final occupied = (room['occupancy'] as num?)?.toInt();
+        return last != null && now.difference(last) <= const Duration(minutes: 15)
+            && occupied != null && capacity > occupied;
+      }).toList();
+      rooms.sort((a, b) {
+        bool quiet(QueryDocumentSnapshot<Map<String, dynamic>> doc) =>
+            (doc.data()['amenities'] as List? ?? []).contains('Quiet');
+        return (quiet(b) ? 1 : 0).compareTo(quiet(a) ? 1 : 0);
+      });
+      return Card(child: ListTile(
+        title: const Text('Suggested study spaces'),
+        subtitle: Text(rooms.isEmpty
+          ? 'No recently reported open spaces. Check Spaces for all rooms.'
+          : '${rooms.take(3).map((room) => room.data()['name'] ?? room.id).join(', ')}\nBased on recent check-ins; availability may change.'),
+      ));
+    },
+  );
 }
 
 class _Stats extends StatelessWidget {

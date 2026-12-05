@@ -12,13 +12,13 @@ for course in ("CSC6360", "CSC6520", "CSC6850", "MATH6010"):
     ref = db.collection("courses").document(course)
     if not ref.get().exists:
         ref.create({"code": course})
-for room_id, name, building, capacity in (
-    ("library", "Library North 3F", "University Library", 10),
-    ("aderhold", "Aderhold 201", "Aderhold Learning Center", 10),
-    ("student", "Student Center B", "Student Center", 12),
+for room_id, name, building, capacity, amenities in (
+    ("library", "Library North 3F", "University Library", 10, ["Quiet", "Outlets", "Whiteboard"]),
+    ("aderhold", "Aderhold 201", "Aderhold Learning Center", 10, ["Outlets"]),
+    ("student", "Student Center B", "Student Center", 12, ["Outlets", "Whiteboard"]),
 ):
     ref = db.collection("rooms").document(room_id)
     if not ref.get().exists:
         ref.create({"name": name, "building": building, "capacity": capacity,
-                    "occupancy": 0, "lastReportAt": firestore.SERVER_TIMESTAMP})
+                    "amenities": amenities, "occupancy": 0, "lastReportAt": None})
 print("Seed complete. Sample rooms are illustrative, not verified campus availability.")

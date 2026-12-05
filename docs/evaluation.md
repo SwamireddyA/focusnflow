@@ -89,4 +89,4 @@ Daily cap 6 h, a break after 90 minutes of difficulty 4-5 work, a 24 h risk wind
 
 * All data are synthetic; there is no real-student validation yet.
 * The evaluator measures the plan, not whether students follow it.
-* Estimates are taken as given; there is no learning from logged sessions yet (stretch).
+* The recorded results predate the optional course-history estimate. The current app can use a median of at least three explicitly reported completed-task durations for missing estimates in the same course. This is a simple user-reported heuristic, not a validated prediction; the comparison above has not evaluated it.
