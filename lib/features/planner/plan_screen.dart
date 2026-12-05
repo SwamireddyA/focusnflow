@@ -25,6 +25,35 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
   StudyPlan? _localPlan; // set when the server could not be reached
   String? _error;
 
+  Future<void> _completeTask(TaskItem task) async {
+    final controller = TextEditingController();
+    final result = await showDialog<String>(context: context, builder: (dialog) => AlertDialog(
+      title: const Text('Complete task'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Text('Optionally report how many minutes this task took. Three reported tasks in a course can inform future estimates.'),
+        TextField(controller: controller, keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'Total minutes (1–300, optional)')),
+      ]),
+      actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(dialog, controller.text.trim()), child: const Text('Complete'))],
+    ));
+    controller.dispose();
+    if (result == null || !mounted) return;
+    final uid = ref.read(authRepositoryProvider).currentUser!.uid;
+    final repo = ref.read(plannerRepositoryProvider);
+    final minutes = int.tryParse(result);
+    if (result.isNotEmpty && (minutes == null || minutes < 1 || minutes > 300)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter a number from 1 to 300.')));
+      return;
+    }
+    try {
+      if (minutes == null) { await repo.markDone(uid, task.id); }
+      else { await repo.completeWithDuration(uid, task.id, minutes); }
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not complete the task. Try again.')));
+    }
+  }
+
   Future<void> _generate() async {
     final repo = ref.read(plannerRepositoryProvider);
     final profile = ref.read(profileProvider).value;
@@ -137,9 +166,7 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
               trailing: IconButton(
                 tooltip: 'Mark done',
                 icon: const Icon(Icons.check_circle_outline),
-                onPressed: () => ref
-                    .read(plannerRepositoryProvider)
-                    .markDone(ref.read(authRepositoryProvider).currentUser!.uid, t.id),
+                onPressed: () => _completeTask(t),
               ),
             ),
           const SizedBox(height: 8),

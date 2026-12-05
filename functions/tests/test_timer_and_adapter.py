@@ -96,3 +96,18 @@ def test_build_problem_drops_done_and_past_tasks_and_past_slots():
 def test_session_slots_block_group_time():
     sess = [{"start": WS + timedelta(hours=18), "end": WS + timedelta(hours=19, minutes=30)}]
     assert pa.session_slots(sess, WS) == [36, 37, 38]
+
+
+def test_missing_estimate_uses_course_history_only_after_three_completed_tasks():
+    tasks = [{"id": str(i), "courseId": "CSC", "dueAt": WS + timedelta(days=4),
+              "status": "done", "estHours": 1} for i in range(3)]
+    tasks += [{"id": "open", "courseId": "CSC", "dueAt": WS + timedelta(days=4),
+               "status": "open", "estHours": None}]
+    history = [{"taskId": str(i), "minutes": minutes, "completed": True}
+               for i, minutes in enumerate((60, 120, 180))]
+    profile = {"availability": [{"weekday": 0, "startMinute": 60, "endMinute": 600}]}
+    problem = pa.build_problem(profile, tasks, [], WS, WS, history)
+    assert problem["tasks"][0]["hours"] == 2
+    assert problem["historyEstimatedTaskIds"] == ["open"]
+    insufficient = pa.build_problem(profile, tasks, [], WS, WS, history[:2])
+    assert insufficient["tasks"][0]["hours"] is None

@@ -57,10 +57,15 @@ def generate_plan(req: https_fn.CallableRequest) -> dict:
     tasks = [{"id": d.id, **d.to_dict()} for d in user_ref.collection("tasks").stream()]
     sessions = [d.to_dict() for d in db.collection_group("studySessions")
                 .where("acceptedBy", "array_contains", uid).where("status", "==", "accepted").stream()]
+    focus_history = [d.to_dict() for d in user_ref.collection("sessions").limit(500).stream()]
 
     now = datetime.now(timezone.utc)
-    problem = plan_adapter.build_problem(profile, tasks, sessions, week_start, now)
+    problem = plan_adapter.build_problem(profile, tasks, sessions, week_start, now, focus_history)
     result = solve(problem, mode=mode, time_limit_s=5.0)
+    if problem["historyEstimatedTaskIds"]:
+        result["issues"].append({"code": "HISTORY_ESTIMATE", "severity": "warning",
+            "message": "Some missing estimates use your reported completion times for this course; they are suggestions.",
+            "taskIds": problem["historyEstimatedTaskIds"]})
 
     week_id = plan_adapter.plan_week_id(week_start, tz_offset)
     doc = plan_adapter.plan_document(result, week_start)

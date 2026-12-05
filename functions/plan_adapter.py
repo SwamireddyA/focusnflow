@@ -8,6 +8,7 @@ prerequisiteIds, status. The plan horizon is 14 days from `week_start`.
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from statistics import median
 from typing import Any, Dict, Iterable, List
 
 SLOT = timedelta(minutes=30)
@@ -45,18 +46,32 @@ def session_slots(sessions: Iterable[Dict[str, Any]], week_start: datetime) -> L
 
 
 def build_problem(profile: Dict[str, Any], tasks: List[Dict[str, Any]],
-                  sessions: List[Dict[str, Any]], week_start: datetime, now: datetime) -> Dict[str, Any]:
+                  sessions: List[Dict[str, Any]], week_start: datetime, now: datetime,
+                  focus_history: List[Dict[str, Any]] | None = None) -> Dict[str, Any]:
     open_tasks = [t for t in tasks if t.get("status", "open") != "done" and t["dueAt"] > now]
+    # Only completed, explicitly reported whole-task durations inform defaults.
+    # Require three distinct completed tasks in the same course; user estimates win.
+    task_by_id = {t["id"]: t for t in tasks}
+    per_task: Dict[str, float] = {}
+    for entry in focus_history or []:
+        tid, minutes = entry.get("taskId"), entry.get("minutes")
+        if entry.get("completed") is True and tid in task_by_id and task_by_id[tid].get("status") == "done" and isinstance(minutes, (int, float)) and 0 < minutes <= 300:
+            per_task[tid] = min(40.0, per_task.get(tid, 0) + minutes / 60)
+    course_hours: Dict[str, List[float]] = {}
+    for tid, hours in per_task.items():
+        course_hours.setdefault(task_by_id[tid].get("courseId", ""), []).append(hours)
+    estimates = {course: median(hours) for course, hours in course_hours.items() if course and len(hours) >= 3}
     first_free = max(0, slot_of(now, week_start) + 1)
     avail = [s for s in availability_slots(profile.get("availability"), week_start) if s >= first_free]
     settings = profile.get("plannerSettings") or {}
     return {
         "tasks": [{"id": t["id"], "courseId": t.get("courseId", ""), "title": t.get("title", ""),
                    "dueSlot": min(slot_of(t["dueAt"], week_start), HORIZON_DAYS * SLOTS_PER_DAY),
-                   "hours": t.get("estHours"), "difficulty": int(t.get("difficulty", 3)),
+                   "hours": t.get("estHours") if t.get("estHours") is not None else estimates.get(t.get("courseId", "")), "difficulty": int(t.get("difficulty", 3)),
                    "prerequisites": [p for p in t.get("prerequisiteIds", [])]} for t in open_tasks],
         "available": avail,
         "blocked": session_slots(sessions, week_start),
+        "historyEstimatedTaskIds": [t["id"] for t in open_tasks if t.get("estHours") is None and t.get("courseId", "") in estimates],
         "horizonSlots": HORIZON_DAYS * SLOTS_PER_DAY,
         "settings": {"dailyCapHours": settings.get("dailyCapHours", 6),
                      "maxHardRunMinutes": settings.get("maxHardRunMinutes", 90),
