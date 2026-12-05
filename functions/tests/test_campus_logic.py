@@ -20,3 +20,14 @@ def test_common_availability_requires_all_members_and_complete_hour():
     ]
     assert common_availability([profile(540, 600), profile(600, 660)]) == []
     assert common_availability([profile(540, 720), {}]) == []
+
+
+def test_common_availability_handles_adjacent_windows_and_gaps():
+    profile = {"availability": [
+        {"weekday": 0, "startMinute": 540, "endMinute": 570},
+        {"weekday": 0, "startMinute": 570, "endMinute": 600},
+    ]}
+    assert common_availability([profile]) == [{"weekday": 0, "startMinute": 540, "endMinute": 600}]
+    profile["availability"][1]["startMinute"] = 580
+    assert common_availability([profile]) == []
+    assert common_availability([profile], limit=0) == []
