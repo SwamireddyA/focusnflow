@@ -121,7 +121,9 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
           && request.resource.data.name is string && request.resource.data.name.size() > 0
           && request.resource.data.name.size() <= 60;
-        allow delete: if isEdu() && resource.data.ownerId == request.auth.uid;
+        // Deleting a parent document does not delete its subcollections. Deny
+        // client deletion until a server-side cleanup workflow is available.
+        allow delete: if false;
         // joining, leaving, removal and owner transfer go through Cloud Functions
 
         match /messages/{messageId} {

@@ -5,7 +5,7 @@ import {
   initializeTestEnvironment, assertSucceeds, assertFails,
 } from '@firebase/rules-unit-testing';
 import {
-  doc, getDoc, setDoc, updateDoc, Timestamp, serverTimestamp, writeBatch,
+  doc, getDoc, setDoc, updateDoc, deleteDoc, Timestamp, serverTimestamp, writeBatch,
 } from 'firebase/firestore';
 
 let env;
@@ -128,6 +128,9 @@ describe('trust boundaries: function-only documents', () => {
   });
   it('owner cannot add members directly (membership is server-side)', async () => {
     await assertFails(updateDoc(doc(db('alice', alice), 'courses/CSC6360/groups/g1'), { memberIds: ['alice', 'bob'] }));
+  });
+  it('owner cannot delete only the group document and orphan its contents', async () => {
+    await assertFails(deleteDoc(doc(db('alice', alice), 'courses/CSC6360/groups/g1')));
   });
 });
 
