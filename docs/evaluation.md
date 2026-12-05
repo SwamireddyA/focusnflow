@@ -1,0 +1,92 @@
+# Planner evaluation (FOC-U2 / FOC-G1 / FOC-G2)
+
+Owner: Swamireddy Ailuri · Reproduce: `python eval/generate.py && python eval/run_eval.py 3`
+Raw results: `eval/results/summary.csv`, `per_scenario.csv`, `by_archetype.csv`, `edge_cases.csv`
+
+## Setup
+
+| Item | Value |
+| --- | --- |
+| Data | Synthetic only: 5 seeds x 40 personas = 200 students, 14-day horizon, 30-min slots. 8 archetypes x 5 each: steady, heavy, finals cluster, part-time worker, night owl, prerequisite chains, noisy (40% blank) estimates, sparse availability. 0-3 accepted 2-hour group sessions per student are blocked out. |
+| Planners | **Baseline**: deadline-first sort, earliest free slots (non-AI). **Heuristic** (Featured AI Logic): slack-aware sequencing with prerequisites, back-propagated deadlines, daily cap, recovery breaks and load balancing. **Optimizer** (Master's): CP-SAT constrained optimization, 3 s limit in the evaluation (5 s in the app), 2 workers. |
+| Scoring | One shared evaluator (`functions/planner/metrics.py`) for all planners. |
+| Metrics | **Feasible** = all work placed and 0 conflicts. **Conflicts** = prerequisite order, after-due, over-cap or recovery violations. **Unscheduled h** = work that did not fit. **Balance** = std dev of daily study hours on days with free time. **Deadline risk** = tasks unfinished or finishing within 24 h of the due date. |
+| Spread | Mean of the 5 per-seed means, ± the std dev across seeds. |
+
+## Results (200 students, normal availability)
+
+| Planner | Feasible | Conflicts / student | Unscheduled h | Balance (std h) | Peak day h | Deadline-risk tasks | Time (median) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Baseline (deadline-first) | 10.5% ± 3.3 | 3.14 | **3.27** | 1.99 ± 0.04 | 5.11 | **1.90** ± 0.16 | <1 ms |
+| Heuristic (Featured AI) | 53.5% ± 4.6 | **0** | 3.96 | 1.27 ± 0.02 | 4.08 | 2.31 ± 0.14 | 1.3 ms |
+| Optimizer (CP-SAT) | **59.5%** ± 4.8 | **0** | 3.65 | **1.25** ± 0.04 | **3.89** | 2.10 ± 0.25 | 265 ms (p95 696 ms, max 3.0 s) |
+
+Pairwise: the optimizer was feasible for 12 students where the heuristic was not, and never the reverse. CP-SAT proved optimality for 199 of 200 students; 1 hit the time limit with a feasible solution. The heuristic fallback was never triggered.
+
+## What the results do and do not support
+
+1. **Supported:** both smart planners produce zero rule violations, against 3.1 per student for deadline-first, and spread daily work about 37% more evenly (1.25-1.27 h vs 1.99 h std dev; peak day 3.9 h vs 5.1 h).
+2. **Supported:** the optimizer beats the heuristic on feasibility (+6 points) and fits 0.3 h more work per student, at about 265 ms per plan.
+3. **Not supported:** "fewer deadline risks than deadline-first." Deadline-first has the fewest at-risk tasks (1.90) and the least unscheduled work (3.27 h), because it ignores the 6 h daily cap and the recovery breaks. Respecting those limits costs capacity. This is the central trade-off (FOC-G2).
+4. **Caveat about our own metric:** 604 of the baseline's 628 conflicts are recovery-break violations, a rule we defined. Only 24 are prerequisite-order errors. The conflict count therefore reflects our pacing assumptions, not proven harm.
+
+## Stress test: availability halved (seed 1, 40 students)
+
+| Planner | Feasible | Unscheduled h | Deadline risk |
+| --- | --- | --- | --- |
+| Baseline | 5.0% | 10.56 | 4.05 |
+| Heuristic | 12.5% | 10.94 | 4.70 |
+| Optimizer | 12.5% | 10.76 | 4.00 |
+
+With half the free time no planner can fit the work; the planners differ mainly in reporting it honestly as unscheduled rather than breaking rules.
+
+## By archetype (feasible rate, 25 students each)
+
+| Archetype | Baseline | Heuristic | Optimizer |
+| --- | --- | --- | --- |
+| Steady | 12% | 88% | 88% |
+| Finals cluster | 12% | 96% | 96% |
+| Noisy / blank estimates | 12% | 84% | 88% |
+| Prerequisite chains | 20% | 60% | **84%** |
+| Night owl | 16% | 60% | 68% |
+| Heavy load | 0% | 12% | 24% |
+| Sparse availability | 8% | 20% | 20% |
+| Part-time worker | 4% | 8% | 8% |
+
+Poorly represented case: **part-time workers and sparse availability** (8-20% feasible for every planner). Their workload exceeds their free time. A planner cannot fix that; the useful output is an early, specific list of what will not fit.
+
+## Error analysis: where the optimizer does worse
+
+Student `s1-finals_cluster-2` (final exams due days 9-11):
+
+| Planner | Deadline risk | Balance (std h) | Peak day h |
+| --- | --- | --- | --- |
+| Heuristic | 0 | 1.32 | 3.5 |
+| Optimizer | **1** | **0.92** | **3.0** |
+
+The optimizer placed one 30-minute slot inside the last 24 hours before a deadline to flatten the daily load. That follows from its objective weights: 5 points per risk slot versus 2 points per slot of daily imbalance plus 5 for the peak day. Across all 200 students the optimizer had more at-risk tasks than the heuristic for 42 students and fewer for 61. **Next experiment:** make "no work in the risk window" a hard constraint whenever the plan stays feasible, or raise the risk weight, then re-run the same seeds.
+
+## Edge and constraint cases (`eval/edge_cases.py`)
+
+| Case | Result (heuristic / optimizer) |
+| --- | --- |
+| E1 five tasks due the same night | All placed, 0 conflicts |
+| E2 zero free time before deadline | 2 h reported unscheduled, no crash |
+| E3 task added the night before | Placed in the 3 h window |
+| E4 prerequisite chain of 4 | Correct order; baseline breaks order twice |
+| E5 more work than availability | 3 h unscheduled; baseline also breaks 2 recovery rules |
+| C1 missing estimate | MISSING_ESTIMATE warning, 5 h difficulty default used |
+| C2 missing availability | NO_AVAILABILITY error, planning blocked with a prompt |
+| C3 prerequisite cycle | PREREQ_CYCLE error naming the loop, planning blocked |
+| C4 prerequisite due after dependent | CONFLICTING_DEADLINES warning; prerequisite pulled earlier, order kept |
+| C5 finals week, 3 hard tasks, 2 days (G2 demo) | 13 h needed, 12 h allowed by the 6 h cap: 1 h unscheduled, 0 recovery violations. Baseline places everything by scheduling an 8 h day (over the cap) and breaking 2 recovery rules |
+
+## Assumptions (non-medical)
+
+Daily cap 6 h, a break after 90 minutes of difficulty 4-5 work, a 24 h risk window, and default hours by difficulty (1, 2, 3, 5, 8 h) are **productivity heuristics we chose**. They are not validated cognitive-load or health findings. They are configurable per user (Profile) and per deployment (Remote Config), labelled "suggestions" in the app, and no health or grade data is collected.
+
+## Limitations
+
+* All data are synthetic; there is no real-student validation yet.
+* The evaluator measures the plan, not whether students follow it.
+* Estimates are taken as given; there is no learning from logged sessions yet (stretch).

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:focusnflow/features/auth/auth_gate.dart';
+import 'package:focusnflow/features/auth/auth_repository.dart';
 import 'package:focusnflow/main.dart';
 
 void main() {
@@ -45,9 +47,18 @@ void main() {
   });
 
   testWidgets('four tabs navigate to spaces and groups', (tester) async {
-    await tester.pumpWidget(const ProviderScope(child: FocusNFlowApp()));
+    // No Firebase in widget tests: skip the sign-in gate and act signed out.
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authGateEnabledProvider.overrideWithValue(false),
+          authStateProvider.overrideWith((ref) => Stream.value(null)),
+        ],
+        child: const FocusNFlowApp(),
+      ),
+    );
     await tester.pumpAndSettle();
-    expect(find.text('Your study week'), findsOneWidget);
+    expect(find.text('This week'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.place_outlined).first);
     await tester.pumpAndSettle();
     expect(find.text('Study spaces'), findsOneWidget);
