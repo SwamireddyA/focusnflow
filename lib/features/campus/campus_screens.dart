@@ -497,20 +497,31 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
                     IconButton(tooltip: 'Common availability', icon: const Icon(Icons.event_available), onPressed: showAvailability),
                     PopupMenuButton<String>(
                       onSelected: (value) async {
+                        if (value == 'delete_group') {
+                          final confirmed = await showDialog<bool>(context: context, builder: (dialog) => AlertDialog(
+                            title: const Text('Delete this group?'),
+                            content: const Text('This permanently deletes the group, messages, sessions, and timer for everyone.'),
+                            actions: [TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Cancel')),
+                              FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Delete group'))],
+                          ));
+                          if (confirmed != true || !context.mounted) return;
+                        }
                         try {
                           await _action({
-                            'action': value == 'leave' ? 'leave' : 'remove_member',
+                            'action': value == 'leave' || value == 'delete_group' ? value : 'remove_member',
                             'courseId': widget.courseId,
                             'groupId': widget.groupId,
-                            if (value != 'leave') 'memberId': value,
+                            if (value != 'leave' && value != 'delete_group') 'memberId': value,
                           });
-                          if (value == 'leave' && context.mounted) context.go('/groups');
+                          if ((value == 'leave' || value == 'delete_group') && context.mounted) context.go('/groups');
                         } catch (e) {
                           if (context.mounted) _error(context, e);
                         }
                       },
                       itemBuilder: (_) => [
                         const PopupMenuItem(value: 'leave', child: Text('Leave group')),
+                        if (g['ownerId'] == uid)
+                          const PopupMenuItem(value: 'delete_group', child: Text('Delete group')),
                         if (g['ownerId'] == uid)
                           for (final member in (g['memberIds'] as List).where((m) => m != uid))
                             PopupMenuItem(value: member as String, child: Text('Remove member: $member')),

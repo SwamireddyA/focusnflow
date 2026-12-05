@@ -44,3 +44,4 @@ OR-Tools (Apache 2.0), Firebase SDKs (Apache 2.0), Riverpod (MIT), uuid (MIT), i
 - Codex ran local checks where available. Firebase deployment, concurrent transactions, notification delivery, crash reporting, Storage, and device behavior require independent verification; the team must review and explain the changes before presenting them.
 - Codex added optional task-completion duration reporting and a course-level median for missing estimates. The owner should review the assumptions and evaluation limitations before the demo.
 - Codex added five illustrative synthetic estimate scenarios and documented the unfavorable comparison against the difficulty default. These cases are not evidence of accuracy for real students.
+- Codex added owner-confirmed server-side group deletion with a retryable marker and rules denying client activity during cleanup. Verify interrupted cleanup and concurrent requests against the emulator before relying on it.

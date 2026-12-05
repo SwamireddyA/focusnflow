@@ -132,6 +132,14 @@ describe('trust boundaries: function-only documents', () => {
   it('owner cannot delete only the group document and orphan its contents', async () => {
     await assertFails(deleteDoc(doc(db('alice', alice), 'courses/CSC6360/groups/g1')));
   });
+  it('blocks messages while server-side group deletion is underway', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'courses/CSC6360/groups/g1'), {deleting: true});
+    });
+    await assertFails(setDoc(doc(db('alice', alice), 'courses/CSC6360/groups/g1/messages/m1'), {
+      senderId: 'alice', text: 'hello', sentAt: serverTimestamp(), deleted: false,
+    }));
+  });
 });
 
 describe('group messages', () => {

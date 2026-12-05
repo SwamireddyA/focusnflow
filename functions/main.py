@@ -98,7 +98,7 @@ def timer_action(req: https_fn.CallableRequest) -> dict:
     @firestore.transactional
     def run(tx):
         group = group_ref.get(transaction=tx)
-        if not group.exists or uid not in (group.to_dict().get("memberIds") or []):
+        if not group.exists or group.to_dict().get("deleting", False) or uid not in (group.to_dict().get("memberIds") or []):
             raise https_fn.HttpsError(Err.PERMISSION_DENIED, "Only group members can control the timer.")
         snap = state_ref.get(transaction=tx)
         current = snap.to_dict() if snap.exists else None
@@ -168,7 +168,7 @@ def campus_action(req: https_fn.CallableRequest) -> dict:
 
         return room_tx(db.transaction())
 
-    if action not in ("join", "leave", "remove_member", "propose_session", "revise_session", "respond_session"):
+    if action not in ("join", "leave", "remove_member", "delete_group", "propose_session", "revise_session", "respond_session"):
         raise https_fn.HttpsError(Err.INVALID_ARGUMENT, "Unknown campus action.")
     course_id = _document_id(d.get("courseId"), "course ID")
     group_id = _document_id(d.get("groupId"), "group ID")
@@ -201,6 +201,14 @@ def campus_action(req: https_fn.CallableRequest) -> dict:
             raise https_fn.HttpsError(Err.NOT_FOUND, "Group not found.")
         g = group.to_dict()
         members = list(g.get("memberIds") or [])
+        if action == "delete_group":
+            if g.get("ownerId") != uid:
+                raise https_fn.HttpsError(Err.PERMISSION_DENIED, "Only the owner can delete the group.")
+            if not g.get("deleting", False):
+                tx.update(group_ref, {"deleting": True})
+            return {"deleting": True}
+        if g.get("deleting", False):
+            raise https_fn.HttpsError(Err.FAILED_PRECONDITION, "This group is being deleted.")
         if action == "join":
             if not profile.exists or course_id not in (profile.to_dict().get("enrolledCourseIds") or []):
                 raise https_fn.HttpsError(Err.PERMISSION_DENIED, "Enroll in this course first.")
@@ -279,6 +287,13 @@ def campus_action(req: https_fn.CallableRequest) -> dict:
         return {"accepted": d["accept"]}
 
     result = group_tx(db.transaction())
+    if action == "delete_group":
+        # Keep the marked parent until every child collection is removed, so
+        # an interrupted operation can be retried by the owner.
+        for collection in group_ref.collections():
+            db.recursive_delete(collection)
+        group_ref.delete()
+        return {"deleted": True}
     result.pop("notifyMembers", None)
     return result
 
@@ -300,7 +315,7 @@ def group_contacts(req: https_fn.CallableRequest) -> dict:
     db = firestore.client()
     group = db.collection("courses").document(course).collection("groups").document(group_id).get()
     members = (group.to_dict() or {}).get("memberIds", []) if group.exists else []
-    if uid not in members:
+    if not group.exists or not active_session_member(group.to_dict(), uid):
         raise https_fn.HttpsError(Err.PERMISSION_DENIED, "Only group members can view contacts.")
     contacts = []
     for member in members:
@@ -322,7 +337,7 @@ def group_availability(req: https_fn.CallableRequest) -> dict:
     db = firestore.client()
     group = db.collection("courses").document(course).collection("groups").document(group_id).get()
     members = (group.to_dict() or {}).get("memberIds", []) if group.exists else []
-    if uid not in members:
+    if not group.exists or not active_session_member(group.to_dict(), uid):
         raise https_fn.HttpsError(Err.PERMISSION_DENIED, "Only group members can view common availability.")
     profiles = [db.collection("users").document(member).get().to_dict() or {} for member in members]
     return {"slots": common_availability(profiles)}
@@ -343,7 +358,7 @@ def _notify_group(event, sender, title, body):
         return
     course, group_id = event.params["courseId"], event.params["groupId"]
     group = db.collection("courses").document(course).collection("groups").document(group_id).get()
-    if not group.exists:
+    if not group.exists or group.to_dict().get("deleting", False):
         return
     tokens = set()
     for member in group.to_dict().get("memberIds", []):

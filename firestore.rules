@@ -23,7 +23,8 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/courses/$(courseId)/groups/$(groupId)).data;
     }
     function isMember(courseId, groupId) {
-      return isEdu() && request.auth.uid in groupDoc(courseId, groupId).memberIds;
+      return isEdu() && groupDoc(courseId, groupId).get('deleting', false) == false
+        && request.auth.uid in groupDoc(courseId, groupId).memberIds;
     }
 
     // ---------- private user data ----------
@@ -117,7 +118,7 @@ service cloud.firestore {
           && request.resource.data.maxSize is int
           && request.resource.data.maxSize >= 2 && request.resource.data.maxSize <= 10
           && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 60;
-        allow update: if isEdu() && resource.data.ownerId == request.auth.uid
+        allow update: if isEdu() && resource.data.get('deleting', false) == false && resource.data.ownerId == request.auth.uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
           && request.resource.data.name is string && request.resource.data.name.size() > 0
           && request.resource.data.name.size() <= 60;

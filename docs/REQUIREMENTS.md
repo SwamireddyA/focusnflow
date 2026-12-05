@@ -6,7 +6,7 @@ The course project page and the team's proposal are the sources for this checkli
 | --- | --- | --- |
 | Campus sign-in and profile | `lib/features/auth`, `lib/features/profile`, Firestore rules | Verify providers, reset, access and persistence on real accounts; complete account deletion |
 | Rooms and occupancy | `LiveSpacesScreen`, `campus_action`, scheduled expiry | Map, expiry migration, concurrency and stale-data device tests |
-| Course groups | `LiveGroupsScreen`, `campus_action` | Safe deletion for last member; multi-device capacity and ownership tests |
+| Course groups | `LiveGroupsScreen`, `campus_action` | Verify recursive deletion, interruption recovery, multi-device capacity and ownership |
 | Group messages | `LiveChatScreen`, Firestore rules | Verify offline queue, ordering, deletion and membership revocation on devices |
 | Sessions and group availability | `campus_action`, `group_availability` | Test transactional conflict handling, revisions and notifications under concurrent requests |
 | Shared timer | `timer_action`, `lib/features/timer`, unit tests | Measure synchronization and reconnect behavior on two devices |

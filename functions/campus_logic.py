@@ -8,7 +8,7 @@ def overlaps(start, end, other_start, other_end):
 
 def active_session_member(group, uid):
     """A historic acceptance is valid only while the user remains a member."""
-    return bool(group) and uid in (group.get('memberIds') or [])
+    return bool(group) and not group.get('deleting', False) and uid in (group.get('memberIds') or [])
 
 
 def common_availability(profiles, duration=60, limit=3):

@@ -16,6 +16,7 @@ def test_old_session_acceptance_requires_current_group_membership():
     assert active_session_member({'memberIds': ['alice']}, 'alice')
     assert not active_session_member({'memberIds': ['alice']}, 'bob')
     assert not active_session_member(None, 'alice')
+    assert not active_session_member({'memberIds': ['alice'], 'deleting': True}, 'alice')
 
 
 def test_common_availability_requires_all_members_and_complete_hour():
