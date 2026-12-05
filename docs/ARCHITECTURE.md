@@ -19,8 +19,8 @@
 
 | Layer | Where | Rule |
 | --- | --- | --- |
-| Screens | `lib/features/*/..._screen.dart` | Show loading, success and failure; never call Firebase directly |
-| Repositories | `lib/features/*/..._repository.dart` | The only code that talks to Firebase; exposed with Riverpod providers |
+| Screens | `lib/features/*/..._screen.dart` | Show loading, success and failure; campus screens currently access Firebase directly |
+| Repositories | `lib/features/*/..._repository.dart` | Auth, profile, planner and timer Firebase access is exposed with Riverpod providers |
 | Pure logic | `lib/core/validators.dart`, `timer_state.dart`, `local_baseline.dart` | No Firebase imports; unit tested in `test/` |
 | Server logic | `functions/main.py` | Auth + membership checks, transactions, writes with Admin SDK |
 | Pure server logic | `functions/planner/*`, `timer_logic.py`, `plan_adapter.py` | No Firebase imports; pytest in `functions/tests` |
@@ -32,7 +32,7 @@
 | Profile, tasks, focus logs | Owner (validated by rules) | Private, low risk |
 | Plans (AI output) | `generate_plan` only | Clients cannot fake AI results or metrics |
 | Shared timer state | `timer_action` only | One authoritative clock; members cannot desync each other |
-| Group membership, sessions, occupancy | Cloud Functions only (Gowtham) | Capacity and conflicts are checked in transactions |
+| Group membership, sessions, occupancy | Cloud Functions only | Capacity and session conflicts are checked in transactions; deployed concurrency remains unverified |
 
 ## Key decisions and alternatives
 
@@ -48,5 +48,5 @@
 ## Costs and latency (measured locally, not in production)
 
 * Optimizer: median 265 ms, p95 696 ms, max 3.0 s at the evaluation's 3 s limit (200 students, 2 CPU cores). Production uses a 5 s limit and 1 GB memory.
-* Each plan costs about 1 + (number of tasks) Firestore reads and 1 write.
+* Each plan reads the profile, its tasks and matching accepted sessions, and writes one plan. Actual cost depends on the number of matching documents and must be measured in the deployed project.
 * Not yet measured: cold-start time of the Python function with OR-Tools (expected a few seconds; mitigated by the offline fallback and a 30 s client timeout).

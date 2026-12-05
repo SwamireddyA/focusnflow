@@ -48,6 +48,14 @@ class AuthRepository {
   Future<void> resendVerification() async =>
       _auth.currentUser?.sendEmailVerification();
 
+  Future<void> resetPassword(String email) async {
+    final error = Validators.campusEmail(email);
+    if (error != null) {
+      throw FirebaseAuthException(code: 'not-campus-email', message: error);
+    }
+    await _auth.sendPasswordResetEmail(email: email.trim());
+  }
+
   /// Reload so `emailVerified` updates and refresh the ID token so security
   /// rules see `email_verified == true` right away.
   Future<bool> refreshVerified() async {
@@ -59,6 +67,7 @@ class AuthRepository {
   Future<void> signOut() async {
     final uid = _auth.currentUser?.uid;
     try {
+      await FirebaseMessaging.instance.unsubscribeFromTopic('campus_announcements');
       final token = await FirebaseMessaging.instance.getToken();
       if (uid != null && token != null) {
         await FirebaseFirestore.instance.collection('users').doc(uid).update({

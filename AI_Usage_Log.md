@@ -37,3 +37,8 @@ OR-Tools (Apache 2.0), Firebase SDKs (Apache 2.0), Riverpod (MIT), uuid (MIT), i
 ## 2026-12-05 — Campus integration
 
 - Gowtham used Codex to assist with the Firebase campus integration, tests, and documentation. The implementation and deployment should be reviewed and demonstrated by the team.
+
+## 2026-12-05 — Implementation follow-up
+
+- Gowtham used Codex to add password reset, room filtering, group membership controls, session overlap checks and revision, contact privacy, notification triggers, scheduled check-in expiry, private PDF storage, and initial Analytics and Crashlytics wiring.
+- Codex ran local checks where available. Firebase deployment, concurrent transactions, notification delivery, crash reporting, Storage, and device behavior require independent verification; the team must review and explain the changes before presenting them.

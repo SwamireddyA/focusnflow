@@ -10,13 +10,14 @@ to users/{uid}/plans/* and .../timer/state.
 from __future__ import annotations
 
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from firebase_admin import firestore, initialize_app
-from firebase_functions import https_fn, options
+from firebase_functions import https_fn, options, firestore_fn, scheduler_fn
 
 import plan_adapter
 import timer_logic
+from campus_logic import common_availability, overlaps
 
 initialize_app()
 REGION = "us-east1"
@@ -140,7 +141,8 @@ def campus_action(req: https_fn.CallableRequest) -> dict:
                     raise https_fn.HttpsError(Err.FAILED_PRECONDITION, "Check out of your current room first.")
                 if capacity <= 0 or count >= capacity:
                     raise https_fn.HttpsError(Err.FAILED_PRECONDITION, "This room is full.")
-                tx.set(check_ref, {"uid": uid, "checkedInAt": firestore.SERVER_TIMESTAMP})
+                tx.set(check_ref, {"uid": uid, "checkedInAt": firestore.SERVER_TIMESTAMP,
+                                   "expiresAt": datetime.now(timezone.utc) + timedelta(hours=2)})
                 tx.set(active_ref, {"roomId": room_id})
                 tx.update(room_ref, {"occupancy": count + 1, "lastReportAt": firestore.SERVER_TIMESTAMP})
             else:
@@ -153,14 +155,14 @@ def campus_action(req: https_fn.CallableRequest) -> dict:
 
         return room_tx(db.transaction())
 
-    if action not in ("join", "leave", "propose_session", "respond_session"):
+    if action not in ("join", "leave", "remove_member", "propose_session", "revise_session", "respond_session"):
         raise https_fn.HttpsError(Err.INVALID_ARGUMENT, "Unknown campus action.")
     course_id = _document_id(d.get("courseId"), "course ID")
     group_id = _document_id(d.get("groupId"), "group ID")
     group_ref = db.collection("courses").document(course_id).collection("groups").document(group_id)
     session_ref = None
     start = end = None
-    if action == "propose_session":
+    if action in ("propose_session", "revise_session"):
         try:
             start = datetime.fromisoformat(str(d["start"]).replace("Z", "+00:00"))
             end = datetime.fromisoformat(str(d["end"]).replace("Z", "+00:00"))
@@ -170,7 +172,8 @@ def campus_action(req: https_fn.CallableRequest) -> dict:
                 raise ValueError()
         except (KeyError, ValueError, TypeError):
             raise https_fn.HttpsError(Err.INVALID_ARGUMENT, "Choose a future session lasting at most eight hours.")
-        session_ref = group_ref.collection("studySessions").document()
+        session_ref = group_ref.collection("studySessions").document(
+            _document_id(d.get("sessionId"), "session ID") if action == "revise_session" else None)
     elif action == "respond_session":
         session_ref = group_ref.collection("studySessions").document(_document_id(d.get("sessionId"), "session ID"))
         if not isinstance(d.get("accept"), bool):
@@ -180,7 +183,7 @@ def campus_action(req: https_fn.CallableRequest) -> dict:
     def group_tx(tx):
         group = group_ref.get(transaction=tx)
         profile = user_ref.get(transaction=tx)
-        session = session_ref.get(transaction=tx) if action == "respond_session" else None
+        session = session_ref.get(transaction=tx) if action in ("respond_session", "revise_session") else None
         if not group.exists:
             raise https_fn.HttpsError(Err.NOT_FOUND, "Group not found.")
         g = group.to_dict()
@@ -196,16 +199,59 @@ def campus_action(req: https_fn.CallableRequest) -> dict:
         if uid not in members:
             raise https_fn.HttpsError(Err.PERMISSION_DENIED, "Only group members can do this.")
         if action == "leave":
+            remaining = [m for m in members if m != uid]
+            if not remaining:
+                raise https_fn.HttpsError(Err.FAILED_PRECONDITION, "The last member must delete the group instead.")
+            changes = {"memberIds": remaining}
             if g.get("ownerId") == uid:
-                raise https_fn.HttpsError(Err.FAILED_PRECONDITION, "The group owner cannot leave.")
-            tx.update(group_ref, {"memberIds": [m for m in members if m != uid]})
+                changes["ownerId"] = remaining[0]
+            tx.update(group_ref, changes)
             return {"joined": False}
+        if action == "remove_member":
+            target = _document_id(d.get("memberId"), "member ID")
+            if g.get("ownerId") != uid:
+                raise https_fn.HttpsError(Err.PERMISSION_DENIED, "Only the owner can remove members.")
+            if target == uid or target not in members:
+                raise https_fn.HttpsError(Err.FAILED_PRECONDITION, "Choose another current member.")
+            tx.update(group_ref, {"memberIds": [m for m in members if m != target]})
+            return {"removed": True}
+        if action in ("propose_session", "revise_session") or (action == "respond_session" and d["accept"]):
+            if action in ("respond_session", "revise_session") and not session.exists:
+                raise https_fn.HttpsError(Err.NOT_FOUND, "Session not found.")
+            if action == "revise_session" and session.to_dict().get("createdBy") != uid:
+                raise https_fn.HttpsError(Err.PERMISSION_DENIED, "Only the proposer may revise a session.")
+            candidate = {"start": start, "end": end} if action in ("propose_session", "revise_session") else session.to_dict()
+            people = members if action in ("propose_session", "revise_session") else [uid]
+            # A per-user lock document serializes concurrent accept/propose transactions,
+            # including transactions targeting different groups.
+            locks = [db.collection("users").document(person).collection("campus").document("scheduleLock") for person in people]
+            for lock in locks:
+                lock.get(transaction=tx)
+            for person in people:
+                query = db.collection_group("studySessions").where("acceptedBy", "array_contains", person).where("status", "==", "accepted")
+                for existing in query.stream(transaction=tx):
+                    if session_ref is not None and existing.reference.path == session_ref.path:
+                        continue
+                    other = existing.to_dict()
+                    if other.get("start") and other.get("end") and overlaps(candidate["start"], candidate["end"], other["start"], other["end"]):
+                        raise https_fn.HttpsError(Err.FAILED_PRECONDITION, "This time conflicts with an accepted session.")
+            for lock in locks:
+                tx.set(lock, {"updatedAt": firestore.SERVER_TIMESTAMP})
         if action == "propose_session":
             tx.set(session_ref, {"title": str(d.get("title") or "Study session")[:100],
                                "start": start, "end": end, "createdBy": uid,
                                "acceptedBy": [uid], "status": "accepted",
                                "createdAt": firestore.SERVER_TIMESTAMP})
             return {"sessionId": session_ref.id, "notifyMembers": [m for m in members if m != uid]}
+        if action == "revise_session":
+            old = session.to_dict()
+            history = list(old.get("history") or [])
+            if len(history) >= 50:
+                raise https_fn.HttpsError(Err.FAILED_PRECONDITION, "Revision limit reached.")
+            history.append({"start": old["start"], "end": old["end"], "acceptedBy": old.get("acceptedBy", [])})
+            tx.update(session_ref, {"start": start, "end": end, "acceptedBy": [uid], "history": history,
+                                    "updatedAt": firestore.SERVER_TIMESTAMP})
+            return {"sessionId": session_ref.id}
         if not session.exists:
             raise https_fn.HttpsError(Err.NOT_FOUND, "Session not found.")
         accepted = list((session.to_dict() or {}).get("acceptedBy") or [])
@@ -216,22 +262,7 @@ def campus_action(req: https_fn.CallableRequest) -> dict:
         return {"accepted": d["accept"]}
 
     result = group_tx(db.transaction())
-    # Notifications are best effort; the persisted session remains authoritative.
-    targets = result.pop("notifyMembers", [])
-    if targets:
-        from firebase_admin import messaging
-        tokens = []
-        for member in targets:
-            profile = db.collection("users").document(member).get()
-            tokens.extend((profile.to_dict() or {}).get("fcmTokens", []) if profile.exists else [])
-        if tokens:
-            try:
-                messaging.send_each_for_multicast(messaging.MulticastMessage(
-                    tokens=tokens[:500],
-                    notification=messaging.Notification(title="New study session", body="Your group proposed a study session."),
-                    data={"courseId": course_id, "groupId": group_id}))
-            except Exception:
-                pass
+    result.pop("notifyMembers", None)
     return result
 
 
@@ -240,3 +271,121 @@ def server_clock(req: https_fn.CallableRequest) -> dict:
     """Return current server time for a client clock-offset estimate."""
     _uid(req)
     return {"epochSeconds": time.time()}
+
+
+@https_fn.on_call(region=REGION, max_instances=20)
+def group_contacts(req: https_fn.CallableRequest) -> dict:
+    """Expose opted-in contact information only to members of the same group."""
+    uid = _uid(req)
+    data = req.data if isinstance(req.data, dict) else {}
+    course = _document_id(data.get("courseId"), "course ID")
+    group_id = _document_id(data.get("groupId"), "group ID")
+    db = firestore.client()
+    group = db.collection("courses").document(course).collection("groups").document(group_id).get()
+    members = (group.to_dict() or {}).get("memberIds", []) if group.exists else []
+    if uid not in members:
+        raise https_fn.HttpsError(Err.PERMISSION_DENIED, "Only group members can view contacts.")
+    contacts = []
+    for member in members:
+        profile = db.collection("users").document(member).get().to_dict() or {}
+        item = {"uid": member, "displayName": profile.get("displayName", "Group member")}
+        if (profile.get("contactPrefs") or {}).get("showEmail") is True:
+            item["email"] = profile.get("email", "")
+        contacts.append(item)
+    return {"contacts": contacts}
+
+
+@https_fn.on_call(region=REGION, max_instances=20)
+def group_availability(req: https_fn.CallableRequest) -> dict:
+    """Return shared recurring windows without exposing individual schedules."""
+    uid = _uid(req)
+    data = req.data if isinstance(req.data, dict) else {}
+    course = _document_id(data.get("courseId"), "course ID")
+    group_id = _document_id(data.get("groupId"), "group ID")
+    db = firestore.client()
+    group = db.collection("courses").document(course).collection("groups").document(group_id).get()
+    members = (group.to_dict() or {}).get("memberIds", []) if group.exists else []
+    if uid not in members:
+        raise https_fn.HttpsError(Err.PERMISSION_DENIED, "Only group members can view common availability.")
+    profiles = [db.collection("users").document(member).get().to_dict() or {} for member in members]
+    return {"slots": common_availability(profiles)}
+
+
+def _notify_group(event, sender, title, body):
+    """Best-effort FCM alert with one delivery attempt per Firestore event."""
+    from firebase_admin import messaging
+    from google.api_core.exceptions import AlreadyExists
+    import hashlib
+
+    db = firestore.client()
+    # Creating the marker atomically prevents a retried trigger from sending twice.
+    marker = db.collection("notificationEvents").document(hashlib.sha256(event.id.encode()).hexdigest())
+    try:
+        marker.create({"createdAt": firestore.SERVER_TIMESTAMP})
+    except AlreadyExists:
+        return
+    course, group_id = event.params["courseId"], event.params["groupId"]
+    group = db.collection("courses").document(course).collection("groups").document(group_id).get()
+    if not group.exists:
+        return
+    tokens = set()
+    for member in group.to_dict().get("memberIds", []):
+        if member == sender:
+            continue
+        profile = db.collection("users").document(member).get().to_dict() or {}
+        tokens.update(profile.get("fcmTokens", []))
+    if tokens:
+        messaging.send_each_for_multicast(messaging.MulticastMessage(
+            tokens=list(tokens)[:500], notification=messaging.Notification(title=title, body=body),
+            data={"courseId": course, "groupId": group_id}))
+
+
+@firestore_fn.on_document_created(document="courses/{courseId}/groups/{groupId}/messages/{messageId}", region=REGION)
+def notify_group_message(event: firestore_fn.Event[firestore_fn.DocumentSnapshot | None]) -> None:
+    if event.data:
+        _notify_group(event, event.data.to_dict().get("senderId"), "New group message", "A group member sent a message.")
+
+
+@firestore_fn.on_document_created(document="courses/{courseId}/groups/{groupId}/studySessions/{sessionId}", region=REGION)
+def notify_new_session(event: firestore_fn.Event[firestore_fn.DocumentSnapshot | None]) -> None:
+    if event.data:
+        _notify_group(event, event.data.to_dict().get("createdBy"), "New study session", "Your group scheduled a study session.")
+
+
+@firestore_fn.on_document_updated(document="courses/{courseId}/groups/{groupId}/studySessions/{sessionId}", region=REGION)
+def notify_session_revision(event: firestore_fn.Event[firestore_fn.Change[firestore_fn.DocumentSnapshot] | None]) -> None:
+    if not event.data:
+        return
+    before, after = event.data.before.to_dict(), event.data.after.to_dict()
+    if before.get("start") != after.get("start") or before.get("end") != after.get("end"):
+        _notify_group(event, after.get("createdBy"), "Study session changed", "A group session was rescheduled.")
+
+
+@scheduler_fn.on_schedule(schedule="every 15 minutes", region=REGION)
+def expire_room_checkins(event: scheduler_fn.ScheduledEvent) -> None:
+    """Release expired check-ins transactionally; repeated runs are harmless."""
+    db = firestore.client()
+    now = datetime.now(timezone.utc)
+    expired = db.collection_group("checkins").where("expiresAt", "<=", now).limit(500).stream()
+    for snapshot in expired:
+        check_ref = snapshot.reference
+        room_ref = check_ref.parent.parent
+        if room_ref is None or room_ref.parent.id != "rooms":
+            continue
+        active_ref = db.collection("users").document(snapshot.id).collection("campus").document("activeRoom")
+
+        @firestore.transactional
+        def expire(tx):
+            check = check_ref.get(transaction=tx)
+            room = room_ref.get(transaction=tx)
+            active = active_ref.get(transaction=tx)
+            data = check.to_dict() if check.exists else None
+            if not data or not data.get("expiresAt") or data["expiresAt"] > now:
+                return
+            tx.delete(check_ref)
+            if active.exists and (active.to_dict() or {}).get("roomId") == room_ref.id:
+                tx.delete(active_ref)
+            if room.exists:
+                tx.update(room_ref, {"occupancy": max(0, int(room.to_dict().get("occupancy", 0)) - 1),
+                                     "lastReportAt": firestore.SERVER_TIMESTAMP})
+        expire(db.transaction())

@@ -46,6 +46,16 @@ beforeEach(async () => {
 });
 
 describe('F1 auth + profile', () => {
+  it('does not expose a legacy public email to other campus users', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'publicProfiles/alice'), { displayName: 'Alice', email: alice.email });
+    });
+    await assertFails(getDoc(doc(db('bob', bob), 'publicProfiles/alice')));
+    await assertSucceeds(getDoc(doc(db('alice', alice), 'publicProfiles/alice')));
+    await assertFails(setDoc(doc(db('alice', alice), 'publicProfiles/alice'), {displayName: 'Alice', email: alice.email}));
+    await assertSucceeds(setDoc(doc(db('alice', alice), 'publicProfiles/alice'), {displayName: 'Alice'}));
+    await assertSucceeds(getDoc(doc(db('bob', bob), 'publicProfiles/alice')));
+  });
   it('T1: gmail account cannot create a profile', async () => {
     await assertFails(setDoc(doc(db('eve', gmail), 'users/eve'), profile(gmail.email)));
   });
@@ -85,6 +95,15 @@ describe('tasks (planner input)', () => {
 });
 
 describe('trust boundaries: function-only documents', () => {
+  it('former members cannot read a session even if their old acceptance remains', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'courses/CSC6360/groups/g1/studySessions/s1'), {
+        acceptedBy: ['bob'], status: 'accepted',
+      });
+    });
+    await assertFails(getDoc(doc(db('bob', bob), 'courses/CSC6360/groups/g1/studySessions/s1')));
+    await assertSucceeds(getDoc(doc(db('alice', alice), 'courses/CSC6360/groups/g1/studySessions/s1')));
+  });
   it('client cannot forge a plan (AI output)', async () => {
     await assertFails(setDoc(doc(db('alice', alice), 'users/alice/plans/2026-11-30'), { mode: 'optimizer' }));
   });

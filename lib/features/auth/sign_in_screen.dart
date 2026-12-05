@@ -100,6 +100,27 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                     onPressed: _busy ? null : () => _run(ref.read(authRepositoryProvider).signInWithGoogle),
                     child: const Text('Continue with Google'),
                   ),
+                  if (!_creating)
+                    TextButton(
+                      onPressed: _busy ? null : () async {
+                        final error = Validators.campusEmail(_email.text);
+                        if (error != null) {
+                          setState(() => _error = error);
+                          return;
+                        }
+                        var sent = false;
+                        await _run(() async {
+                          await ref.read(authRepositoryProvider).resetPassword(_email.text);
+                          sent = true;
+                        });
+                        if (sent && context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Password reset email sent.')),
+                          );
+                        }
+                      },
+                      child: const Text('Forgot password?'),
+                    ),
                   TextButton(
                     onPressed: _busy ? null : () => setState(() => _creating = !_creating),
                     child: Text(_creating ? 'Have an account? Sign in' : 'New here? Create account'),

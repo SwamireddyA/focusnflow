@@ -4,7 +4,7 @@ Flutter + Firebase app with live study-space availability, course study groups, 
 
 **Team:** Swamireddy Ailuri (SwamireddyA) · Gowtham Revanur (Grevanur) · Graduate track
 **Firebase project:** `focusnflow-gsu-gr-2026` · Android package `edu.gsu.focusnflow`
-**Final deliverables:** Add the team’s demo video, slide deck, and release APK links after they have been produced.
+**Final deliverables:** Add the team’s demo video, slide deck, and a tested APK link after they have been produced. The current build and Firebase deployment have not been verified against the complete submission checklist.
 
 ## Status
 
@@ -16,9 +16,9 @@ Flutter + Firebase app with live study-space availability, course study groups, 
 | Shared focus timer (F6, Must-Solve C4) | Done: Cloud Function + screen, opened from a group chat | Swamireddy |
 | Security rules + emulator tests, CI | Done | Swamireddy |
 | Rooms and occupancy (F2), groups (F3), chat (F4), sessions + FCM (F5) | Firebase-backed implementation; deployment and multi-device verification required | Gowtham |
-| Analytics, Crashlytics, Remote Config console setup, APK | Console setup and release build remain to be completed | Gowtham |
+| Storage, Analytics, Crashlytics, Remote Config, APK | Client integration added; console setup, deployment, device testing and release verification remain | Gowtham |
 
-Room check-ins and membership changes are transactional Cloud Functions. Messages and sessions stream from Firestore; session notifications are best effort. Sample room records are illustrative and must not be represented as verified live campus data. Deploy and test with real accounts before presenting shared features.
+Room check-ins and membership changes are transactional Cloud Functions. Messages and sessions stream from Firestore; notification triggers are best effort and may be lost after a delivery attempt. Sample room records are illustrative and must not be represented as verified live campus data. Deploy and test with real accounts before presenting shared features. See [readiness and verification](docs/READINESS.md) for remaining gaps and evidence.
 
 ## Repository layout
 

@@ -5,7 +5,7 @@ import '../auth/auth_repository.dart';
 import 'profile.dart';
 
 /// users/{uid} is private (rules: owner only). publicProfiles/{uid} holds the
-/// name, plus the email only when the user opted in (contact preferences).
+/// display name only. Contact details are returned by a membership-checked function.
 class ProfileRepository {
   ProfileRepository(this._db);
   final FirebaseFirestore _db;
@@ -20,7 +20,6 @@ class ProfileRepository {
     batch.set(_doc(uid), {...p.toMap(), 'updatedAt': FieldValue.serverTimestamp()}, SetOptions(merge: true));
     batch.set(_db.collection('publicProfiles').doc(uid), {
       'displayName': p.displayName,
-      if (p.showEmail) 'email': p.email,
     });
     // Offline: the batch is queued locally and synced when the device reconnects.
     await batch.commit();

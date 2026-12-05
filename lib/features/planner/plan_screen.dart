@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:firebase_analytics/firebase_analytics.dart';
 
 import '../auth/auth_repository.dart';
 import '../profile/profile_repository.dart';
@@ -39,6 +40,12 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
         tasks: tasks,
         availability: profile.availability,
       );
+      try {
+        await FirebaseAnalytics.instance.logEvent(name: 'plan_generated', parameters: {
+          'mode': _smart ? repo.smartMode() : 'baseline',
+          'fallback': local != null ? 1 : 0,
+        });
+      } catch (_) { /* Analytics must not block planning. */ }
       if (mounted) setState(() => _localPlan = local);
     } catch (e) {
       if (mounted) setState(() => _error = 'Could not make a plan: $e');

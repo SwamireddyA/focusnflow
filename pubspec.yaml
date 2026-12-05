@@ -47,6 +47,10 @@ dependencies:
   firebase_messaging: any
   intl: any
   uuid: any
+  firebase_storage: ^14.1.0
+  firebase_analytics: ^13.1.0
+  firebase_crashlytics: ^6.1.0
+  file_picker: ^13.4.1
 
 dev_dependencies:
   flutter_test:

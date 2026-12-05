@@ -15,8 +15,9 @@ final authGateEnabledProvider = Provider<bool>((ref) => true);
 /// signed out -> sign in; unverified -> verify email; no profile -> onboarding;
 /// otherwise the normal app with its four tabs.
 class AuthGate extends ConsumerWidget {
-  const AuthGate({super.key, required this.child});
+  const AuthGate({super.key, required this.child, required this.onNotificationOpen});
   final Widget child;
+  final void Function(String location) onNotificationOpen;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -42,6 +43,7 @@ class AuthGate extends ConsumerWidget {
               : PushRegistration(
                   key: ValueKey(user.uid),
                   uid: user.uid,
+                  onOpen: onNotificationOpen,
                   child: child,
                 ),
         );
