@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../auth/auth_repository.dart';
 import '../profile/profile_repository.dart';
@@ -109,6 +110,7 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
               const _Banner(text: 'The optimizer timed out, so the faster planner was used.'),
             for (final i in plan.issues) _Banner(text: i.message, error: i.severity == 'error'),
             _Stats(plan: plan),
+            const _SuggestedRooms(),
             ..._dayGroups(plan, byId),
             if (plan.unscheduledHours.isNotEmpty)
               Card(
@@ -174,6 +176,40 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
     }
     return out;
   }
+}
+
+/// Suggestions use the latest reported room data, not a reservation.
+class _SuggestedRooms extends StatelessWidget {
+  const _SuggestedRooms();
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+    stream: FirebaseFirestore.instance.collection('rooms').snapshots(),
+    builder: (context, snapshot) {
+      if (snapshot.hasError) return const Text('Room suggestions are unavailable.');
+      if (!snapshot.hasData) return const SizedBox.shrink();
+      final now = DateTime.now();
+      final rooms = snapshot.data!.docs.where((doc) {
+        final room = doc.data();
+        final last = (room['lastReportAt'] as Timestamp?)?.toDate();
+        final capacity = (room['capacity'] as num?)?.toInt() ?? 0;
+        final occupied = (room['occupancy'] as num?)?.toInt();
+        return last != null && now.difference(last) <= const Duration(minutes: 15)
+            && occupied != null && capacity > occupied;
+      }).toList();
+      rooms.sort((a, b) {
+        bool quiet(QueryDocumentSnapshot<Map<String, dynamic>> doc) =>
+            (doc.data()['amenities'] as List? ?? []).contains('Quiet');
+        return (quiet(b) ? 1 : 0).compareTo(quiet(a) ? 1 : 0);
+      });
+      return Card(child: ListTile(
+        title: const Text('Suggested study spaces'),
+        subtitle: Text(rooms.isEmpty
+          ? 'No recently reported open spaces. Check Spaces for all rooms.'
+          : '${rooms.take(3).map((room) => room.data()['name'] ?? room.id).join(', ')}\nBased on recent check-ins; availability may change.'),
+      ));
+    },
+  );
 }
 
 class _Stats extends StatelessWidget {
