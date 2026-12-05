@@ -162,7 +162,7 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
               contentPadding: EdgeInsets.zero,
               title: Text(t.title),
               subtitle: Text('${t.courseId} - due ${DateFormat('EEE MMM d, h:mm a').format(t.dueAt)} - '
-                  '${t.estHours == null ? '~${t.effectiveHours} h (estimated)' : '${t.estHours} h'} - difficulty ${t.difficulty}'),
+                  '${t.estHours == null ? 'Estimate chosen when planning' : '${t.estHours} h'} - difficulty ${t.difficulty}'),
               trailing: IconButton(
                 tooltip: 'Mark done',
                 icon: const Icon(Icons.check_circle_outline),

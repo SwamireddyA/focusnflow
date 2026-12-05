@@ -111,3 +111,7 @@ def test_missing_estimate_uses_course_history_only_after_three_completed_tasks()
     assert problem["historyEstimatedTaskIds"] == ["open"]
     insufficient = pa.build_problem(profile, tasks, [], WS, WS, history[:2])
     assert insufficient["tasks"][0]["hours"] is None
+    tasks[-1]["estHours"] = 4
+    explicit = pa.build_problem(profile, tasks, [], WS, WS, history)
+    assert explicit["tasks"][0]["hours"] == 4
+    assert explicit["historyEstimatedTaskIds"] == []
