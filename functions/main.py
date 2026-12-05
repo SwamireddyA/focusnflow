@@ -378,19 +378,19 @@ def _notify_group(event, sender, title, body):
         raise
 
 
-@firestore_fn.on_document_created(document="courses/{courseId}/groups/{groupId}/messages/{messageId}", region=REGION, retry=True)
+@firestore_fn.on_document_created(document="courses/{courseId}/groups/{groupId}/messages/{messageId}", region=REGION)
 def notify_group_message(event: firestore_fn.Event[firestore_fn.DocumentSnapshot | None]) -> None:
     if event.data:
         _notify_group(event, event.data.to_dict().get("senderId"), "New group message", "A group member sent a message.")
 
 
-@firestore_fn.on_document_created(document="courses/{courseId}/groups/{groupId}/studySessions/{sessionId}", region=REGION, retry=True)
+@firestore_fn.on_document_created(document="courses/{courseId}/groups/{groupId}/studySessions/{sessionId}", region=REGION)
 def notify_new_session(event: firestore_fn.Event[firestore_fn.DocumentSnapshot | None]) -> None:
     if event.data:
         _notify_group(event, event.data.to_dict().get("createdBy"), "New study session", "Your group scheduled a study session.")
 
 
-@firestore_fn.on_document_updated(document="courses/{courseId}/groups/{groupId}/studySessions/{sessionId}", region=REGION, retry=True)
+@firestore_fn.on_document_updated(document="courses/{courseId}/groups/{groupId}/studySessions/{sessionId}", region=REGION)
 def notify_session_revision(event: firestore_fn.Event[firestore_fn.Change[firestore_fn.DocumentSnapshot] | None]) -> None:
     if not event.data:
         return
