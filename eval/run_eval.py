@@ -70,7 +70,7 @@ def main():
             print(f"seed {seed}: {persona['id']}", flush=True)
 
     with open(OUT / "per_scenario.csv", "w", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=list(rows[0].keys()))
+        w = csv.DictWriter(fh, fieldnames=list(rows[0].keys()), lineterminator="\n")
         w.writeheader()
         w.writerows(rows)
 
@@ -91,7 +91,7 @@ def main():
                 line[k + "_sd"] = round(statistics.pstdev(means), 3) if len(means) > 1 else 0.0
             summary.append(line)
     with open(OUT / "summary.csv", "w", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=list(summary[0].keys()))
+        w = csv.DictWriter(fh, fieldnames=list(summary[0].keys()), lineterminator="\n")
         w.writeheader()
         w.writerows(summary)
 
@@ -103,7 +103,7 @@ def main():
             arch.append({"archetype": a, "mode": mode,
                          **{k: round(statistics.mean(r[k] for r in rs), 3) for k in KEYS}})
     with open(OUT / "by_archetype.csv", "w", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=list(arch[0].keys()))
+        w = csv.DictWriter(fh, fieldnames=list(arch[0].keys()), lineterminator="\n")
         w.writeheader()
         w.writerows(arch)
 
@@ -119,7 +119,7 @@ def main():
                          "recovery_violations": m["recovery_violations"] if m else "",
                          "prereq_violations": m["prereq_violations"] if m else ""})
     with open(OUT / "edge_cases.csv", "w", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=list(edge[0].keys()))
+        w = csv.DictWriter(fh, fieldnames=list(edge[0].keys()), lineterminator="\n")
         w.writeheader()
         w.writerows(edge)
     print("done:", len(rows), "planner runs")

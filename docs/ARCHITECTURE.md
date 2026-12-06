@@ -5,6 +5,7 @@
  ------------------                         --------
  features/auth      --FirebaseAuth-------->  Authentication (.edu, verified email)
  features/profile   --Firestore r/w------->  users/{uid}, publicProfiles/{uid}
+                    --callable------------>  delete_account, resumable cleanup
  features/planner   --Firestore r/w------->  users/{uid}/tasks
                     --callable------------>  generate_plan  (Python, us-east1)
                     <--Firestore stream----  users/{uid}/plans/{week}   (Function-written)
@@ -33,6 +34,7 @@
 | Plans (AI output) | `generate_plan` only | Clients cannot fake AI results or metrics |
 | Shared timer state | `timer_action` only | One authoritative clock; members cannot desync each other |
 | Group membership, sessions, occupancy | Cloud Functions only | Capacity and session conflicts are checked in transactions; deployed concurrency remains unverified |
+| Account deletion marker | `delete_account` only | Rules block a closing account while scheduled cleanup removes data and Auth identity |
 
 ## Key decisions and alternatives
 

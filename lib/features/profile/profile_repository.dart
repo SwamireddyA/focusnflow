@@ -25,12 +25,6 @@ class ProfileRepository {
     await batch.commit();
   }
 
-  Future<void> deleteAccountData(String uid) async {
-    final batch = _db.batch()
-      ..delete(_doc(uid))
-      ..delete(_db.collection('publicProfiles').doc(uid));
-    await batch.commit();
-  }
 }
 
 final profileRepositoryProvider = Provider<ProfileRepository>((ref) => ProfileRepository(FirebaseFirestore.instance));

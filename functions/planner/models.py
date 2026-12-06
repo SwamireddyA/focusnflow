@@ -8,6 +8,7 @@ CP-SAT optimizer) on exactly the same grid so their results are comparable.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from math import ceil
 from typing import Dict, List, Optional, Set
 
 SLOT_MINUTES = 30
@@ -32,7 +33,9 @@ class Task:
     @property
     def needed_slots(self) -> int:
         hrs = self.hours if self.hours is not None else DEFAULT_HOURS_BY_DIFFICULTY[self.difficulty]
-        return max(1, int(round(hrs * SLOTS_PER_HOUR)))
+        # A partial slot still requires a whole slot; rounding down would
+        # falsely report that a task received its full estimated study time.
+        return max(1, ceil(hrs * SLOTS_PER_HOUR))
 
 
 @dataclass

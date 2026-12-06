@@ -46,6 +46,16 @@ beforeEach(async () => {
 });
 
 describe('F1 auth + profile', () => {
+  it('blocks a closing account from recreating private data or sending a group message', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'accountDeletions/alice'), { state: 'pending' });
+    });
+    await assertFails(setDoc(doc(db('alice', alice), 'users/alice/tasks/new'), task()));
+    await assertFails(setDoc(doc(db('alice', alice), 'courses/CSC6360/groups/g1/messages/new'), {
+      senderId: 'alice', text: 'hello', sentAt: serverTimestamp(), deleted: false,
+    }));
+    await assertFails(getDoc(doc(db('alice', alice), 'users/alice')));
+  });
   it('does not expose a legacy public email to other campus users', async () => {
     await env.withSecurityRulesDisabled(async (ctx) => {
       await setDoc(doc(ctx.firestore(), 'publicProfiles/alice'), { displayName: 'Alice', email: alice.email });
@@ -131,6 +141,14 @@ describe('trust boundaries: function-only documents', () => {
   });
   it('owner cannot delete only the group document and orphan its contents', async () => {
     await assertFails(deleteDoc(doc(db('alice', alice), 'courses/CSC6360/groups/g1')));
+  });
+  it('does not permit recreating a group ID after server deletion', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'courses/CSC6360/deletedGroups/reused'), { deletedAt: serverTimestamp() });
+    });
+    await assertFails(setDoc(doc(db('alice', alice), 'courses/CSC6360/groups/reused'), {
+      name: 'Again', ownerId: 'alice', memberIds: ['alice'], maxSize: 4,
+    }));
   });
   it('blocks messages while server-side group deletion is underway', async () => {
     await env.withSecurityRulesDisabled(async (ctx) => {

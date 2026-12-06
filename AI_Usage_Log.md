@@ -45,3 +45,48 @@ OR-Tools (Apache 2.0), Firebase SDKs (Apache 2.0), Riverpod (MIT), uuid (MIT), i
 - Codex added optional task-completion duration reporting and a course-level median for missing estimates. The owner should review the assumptions and evaluation limitations before the demo.
 - Codex added five illustrative synthetic estimate scenarios and documented the unfavorable comparison against the difficulty default. These cases are not evidence of accuracy for real students.
 - Codex added owner-confirmed server-side group deletion with a retryable marker and rules denying client activity during cleanup. Verify interrupted cleanup and concurrent requests against the emulator before relying on it.
+# 2026-12-06: Planner estimate boundary
+
+OpenAI Codex reviewed slot allocation and changed fractional study estimates to round up to a complete half-hour slot, preventing plans from allocating less than the stated estimate. Added regression cases for fractional and exact estimates. A direct isolated check passed; the full planner suite and evaluation still need to run in an environment with the Python dependencies. The team must review and be able to explain this change.
+
+# 2026-12-06: Common availability boundary
+
+OpenAI Codex updated recurring common availability to carry windows after midnight into the following weekday, including Sunday to Monday, and to ignore malformed windows. Focused Python tests passed locally; the calculation still assumes all members share a local time zone and has not been verified against deployed Firebase or on devices. Team review is required.
+
+# 2026-12-06: Input and room freshness validation
+
+OpenAI Codex tightened timer duration validation to reject malformed values with a controlled error and adjusted the room capacity filter to use only fresh, valid reports. Added boundary tests. Live timer and room behavior still require deployed and multi-device testing; the team must review this work.
+
+# 2026-12-06: Overdue tasks and prerequisites
+
+OpenAI Codex changed the planner adapter to report overdue unfinished tasks, recognize completed prerequisites, and block planning when another prerequisite cannot be resolved. Added tests, including repeated planning on the same input; the Python suite passed locally. The warning and planner behavior still need end-to-end Firebase verification and team review.
+
+# 2026-12-06: Group deletion unit checks
+
+OpenAI Codex added tests for non-owner denial and interrupted group cleanup followed by an owner retry, using an in-memory Firestore substitute. These tests do not establish transaction isolation, concurrent deletion safety, or live Firebase behavior. The full Python suite passed locally; the team must review this work.
+
+# 2026-12-06: Session state validation
+
+OpenAI Codex added server-side checks that session responses and revisions apply only to valid, future, active sessions. Pure helper tests cover expired, cancelled, malformed and valid sessions. Live transaction and concurrency testing is still required; the team must review this work.
+
+# 2026-12-06: Private study images
+
+OpenAI Codex extended the private study file screen to upload and download JPEG and PNG images with progress, alongside PDFs. It added owner-only Storage rules and emulator test cases. Flutter analysis passed with informational findings. Emulator and real-device results must be recorded only after observation; Storage content type is client-supplied metadata and does not validate file bytes. Team review is required.
+
+# 2026-12-06: Late-night availability and room suggestions
+
+OpenAI Codex fixed common-availability handling for the onboarding grid's post-midnight windows and excluded future-dated or negative occupancy reports from suggested rooms. The Python suite passed locally; shared scheduling and room suggestions still need live service and device verification. Team review is required.
+
+# 2026-12-06: Room preferences
+
+OpenAI Codex added a session-only amenity preference to rank recently reported open rooms and a deterministic ranking test. This does not use private member profiles, does not persist the choice, and is not a group recommender. Flutter analysis passed; the new Flutter test and live room data still need verification. Team review is required.
+
+# 2026-12-06: Course-prioritized group discovery
+
+OpenAI Codex added a simple local ranking of enrolled courses by the student's nearest upcoming task, with a test case. It does not evaluate individual group fit or use other students' private data. The new code and test await execution and live verification; the team must review and explain its limits.
+
+# 2026-12-06: Account cleanup, notifications, and campus map
+
+OpenAI Codex added a server-owned account-deletion request with a durable marker, resumable cleanup, owner transfer and final Auth removal. It changed Firestore and Storage rules to block closing accounts, added related emulator/unit test cases, and linked the official GSU building map from the spaces screen. It also replaced one-shot notification markers with a queued send and scheduled retries for transient or partial FCM failures. Queue creation itself can still fail before persistence, and crashes after FCM accepts a send can duplicate delivery. The group ranking now uses local upcoming-task title overlap with public group names; that does not establish actual group compatibility or evaluation quality. New tests, Firebase deployment, service-agent permissions, interruption/concurrency behavior and device checks remain unverified until explicitly run and observed. The team must review this work.
+
+OpenAI Codex subsequently added a task-based card linking to official GSU writing, tutoring, computer science guide and library pages. It uses the next unfinished task's title/course on device, with a generic fallback, and does not check appointments, resource quality or live availability. Team review and live verification are required.

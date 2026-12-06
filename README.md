@@ -49,12 +49,13 @@ Firebase console (project owner):
 1. **Authentication:** enable Email/Password and Google.
 2. **Firestore** and **Storage:** create them in production mode.
 3. **Remote Config:** add `planner_mode` = `optimizer`.
-4. **Blaze plan:** Cloud Functions need it. A class demo stays inside the free usage.
+4. **Blaze plan:** Cloud Functions need billing. Review current pricing, free-tier limits and budgets before enabling it; actual costs depend on usage and are not guaranteed to be zero.
 
 ```bash
 firebase deploy --only firestore,storage   # rules + indexes
 firebase deploy --only functions           # Python 3.12, us-east1
 ```
+Storage rules consult Firestore for account-deletion markers. Firebase may ask the project owner to grant the Rules service agent access to Firestore when deploying these rules. Functions also require permission to remove the app's private Storage files and Auth accounts. Inspect the project and billing before deployment.
 
 Seed sample courses and rooms with application-default credentials (or add your own records in the console):
 ```bash
@@ -62,6 +63,7 @@ pip install firebase-admin
 GOOGLE_CLOUD_PROJECT=focusnflow-gsu-gr-2026 python scripts/seed_demo.py
 ```
 The script preserves existing records. The room names/capacities are examples; confirm them before use. On two verified .edu accounts, select the same course, create a group and join it from the second account.
+The spaces screen opens [Georgia State's interactive campus map](https://map.concept3d.com/?id=1108#!ct/0), linked from the university's facilities site. Room cards are student check-in reports, not official map locations or verified university capacity figures.
 
 ## Run and test
 
@@ -69,8 +71,9 @@ The script preserves existing records. The room names/capacities are examples; c
 flutter run -d <android-device-id>
 flutter analyze
 flutter test                            # widget + unit tests
-pytest -q functions/tests               # planner, timer, adapter: 28 tests
+pytest -q functions/tests               # planner, timer, deletion and adapter tests
 npm install && npm run test:rules       # security rules on the Firestore emulator
+npm run test:storage                    # Storage and Firestore emulators together
 python eval/run_eval.py 3               # full 3-way planner evaluation (about 5 minutes)
 flutter build apk --release             # APK for the GitHub Release
 ```

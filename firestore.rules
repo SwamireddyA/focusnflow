@@ -12,7 +12,8 @@ service cloud.firestore {
       return signedIn()
         && request.auth.token.email is string
         && request.auth.token.email.lower().matches('.*[.]edu$')
-        && request.auth.token.email_verified == true;
+        && request.auth.token.email_verified == true
+        && !exists(/databases/$(database)/documents/accountDeletions/$(request.auth.uid));
     }
     function isOwner(uid) { return isEdu() && request.auth.uid == uid; }
     function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
@@ -112,6 +113,7 @@ service cloud.firestore {
       match /groups/{groupId} {
         allow read: if enrolledIn(courseId);
         allow create: if enrolledIn(courseId)
+          && !exists(/databases/$(database)/documents/courses/$(courseId)/deletedGroups/$(groupId))
           && request.resource.data.keys().hasOnly(['name', 'ownerId', 'memberIds', 'maxSize'])
           && request.resource.data.ownerId == request.auth.uid
           && request.resource.data.memberIds == [request.auth.uid]

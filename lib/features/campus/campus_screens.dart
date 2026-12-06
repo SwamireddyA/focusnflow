@@ -5,15 +5,18 @@ import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../profile/profile_repository.dart';
 import '../auth/auth_repository.dart';
+import '../planner/planner_repository.dart';
+import '../planner/task_item.dart';
 
 final _db = FirebaseFirestore.instance;
 final _functions = FirebaseFunctions.instanceFor(region: 'us-east1');
 
 String roomAvailability({required int? occupancy, required int capacity, required DateTime? lastReport, required DateTime now}) {
-  if (occupancy == null || lastReport == null) return 'Unknown';
+  if (occupancy == null || occupancy < 0 || capacity <= 0 || lastReport == null || lastReport.isAfter(now)) return 'Unknown';
   if (now.difference(lastReport) > const Duration(minutes: 15)) return 'Stale';
   return occupancy >= capacity ? 'Full' : 'Available';
 }
@@ -71,7 +74,10 @@ class _LiveSpacesScreenState extends ConsumerState<LiveSpacesScreen> {
                   final capacity = (room['capacity'] as num?)?.toInt() ?? 0;
                   final count = (room['occupancy'] as num?)?.toInt();
                   final amenities = List<String>.from(room['amenities'] ?? []);
-                  return (!fourSeats || (count != null && capacity - count >= 4)) &&
+                  final lastReport = (room['lastReportAt'] as Timestamp?)?.toDate();
+                  final status = roomAvailability(occupancy: count, capacity: capacity,
+                      lastReport: lastReport, now: DateTime.now());
+                  return (!fourSeats || (status == 'Available' && count != null && capacity - count >= 4)) &&
                       (amenity == null || amenities.contains(amenity));
                 }).toList();
                 final current = active.data!.data()?['roomId'];
@@ -84,6 +90,24 @@ class _LiveSpacesScreenState extends ConsumerState<LiveSpacesScreen> {
                     ),
                     const SizedBox(height: 8),
                     const Text('Availability is based on student check-ins.'),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.map_outlined),
+                      title: const Text('Official GSU campus map'),
+                      subtitle: const Text('Opens Georgia State’s interactive building map. Study spaces below are separate student reports.'),
+                      trailing: const Icon(Icons.open_in_new),
+                      onTap: () async {
+                        final opened = await launchUrl(
+                          Uri.parse('https://map.concept3d.com/?id=1108#!ct/0'),
+                          mode: LaunchMode.externalApplication,
+                        );
+                        if (!opened && context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Could not open the campus map.')),
+                          );
+                        }
+                      },
+                    ),
                     Wrap(spacing: 8, children: [
                       FilterChip(label: const Text('4+ open seats'), selected: fourSeats,
                         onSelected: (v) => setState(() => fourSeats = v)),
@@ -156,6 +180,7 @@ class LiveGroupsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final profile = ref.watch(profileProvider);
     final user = ref.watch(authStateProvider).value;
+    final tasks = ref.watch(tasksProvider).value ?? const <TaskItem>[];
     if (user == null)
       return const Center(child: Text('Sign in to view groups.'));
     return SafeArea(
@@ -184,7 +209,9 @@ class LiveGroupsScreen extends ConsumerWidget {
             ),
             if (p == null || p.enrolledCourseIds.isEmpty)
               const Text('Select courses in your profile to discover groups.'),
-            for (final course in p?.enrolledCourseIds ?? <String>[])
+            if (p != null && p.enrolledCourseIds.isNotEmpty)
+              const Text('Courses with upcoming tasks appear first. Your tasks stay private.'),
+            for (final course in prioritizeCourses(p?.enrolledCourseIds ?? [], tasks, DateTime.now()))
               StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
                 stream: _db
                     .collection('courses')
@@ -201,13 +228,21 @@ class LiveGroupsScreen extends ConsumerWidget {
                       Padding(
                         padding: const EdgeInsets.only(top: 16),
                         child: Text(
-                          course,
+                          tasks.any((task) => task.status == 'open' && task.courseId == course && task.dueAt.isAfter(DateTime.now()))
+                              ? '$course · upcoming task'
+                              : course,
                           style: Theme.of(context).textTheme.titleLarge,
                         ),
                       ),
                       if (snapshot.data!.docs.isEmpty)
                         const Text('No groups yet. Create one.'),
-                      for (final doc in snapshot.data!.docs)
+                      for (final doc in ([...snapshot.data!.docs.where((doc) => doc.data()['deleting'] != true)]..sort((a, b) {
+                        final left = groupRecommendationScore(a.data(), tasks, course, user.uid, DateTime.now());
+                        final right = groupRecommendationScore(b.data(), tasks, course, user.uid, DateTime.now());
+                        return right.compareTo(left) != 0
+                            ? right.compareTo(left)
+                            : a.id.compareTo(b.id);
+                      })))
                         Builder(
                           builder: (context) {
                             final group = doc.data();
@@ -222,9 +257,8 @@ class LiveGroupsScreen extends ConsumerWidget {
                                 title: Text(
                                   group['name'] as String? ?? 'Group',
                                 ),
-                                subtitle: Text(
-                                  '${members.length} / $max members',
-                                ),
+                                subtitle: Text('${members.length} / $max members'
+                                    '${groupMatchesUpcomingTask(group, tasks, course, DateTime.now()) ? ' · matches an upcoming task' : ''}'),
                                 trailing: FilledButton.tonal(
                                   onPressed: !joined && members.length >= max
                                       ? null
@@ -333,6 +367,49 @@ class LiveGroupsScreen extends ConsumerWidget {
       if (context.mounted) _error(context, e);
     }
   }
+}
+
+/// Rank enrolled courses by the student's nearest upcoming task. Tasks are
+/// read from the user's private stream and never sent to other group members.
+List<String> prioritizeCourses(List<String> courses, List<TaskItem> tasks, DateTime now) {
+  final deadlines = <String, DateTime>{};
+  for (final task in tasks) {
+    if (task.status != 'open' || !task.dueAt.isAfter(now) || !courses.contains(task.courseId)) continue;
+    final old = deadlines[task.courseId];
+    if (old == null || task.dueAt.isBefore(old)) deadlines[task.courseId] = task.dueAt;
+  }
+  final result = [...courses];
+  result.sort((a, b) {
+    final left = deadlines[a], right = deadlines[b];
+    if (left == null && right == null) return a.compareTo(b);
+    if (left == null) return 1;
+    if (right == null) return -1;
+    final byDeadline = left.compareTo(right);
+    return byDeadline != 0 ? byDeadline : a.compareTo(b);
+  });
+  return result;
+}
+
+/// A transparent local recommendation: enrolled-course groups whose public
+/// name matches a private upcoming task rank higher. Task titles never leave
+/// the device or get written to a group document.
+bool groupMatchesUpcomingTask(Map<String, dynamic> group, List<TaskItem> tasks, String course, DateTime now) {
+  const ignored = {'study', 'group', 'class', 'course', 'project', 'homework', 'assignment', 'team'};
+  Set<String> words(String text) => RegExp(r'[a-z0-9]{4,}')
+      .allMatches(text.toLowerCase()).map((match) => match.group(0)!).where((word) => !ignored.contains(word)).toSet();
+  final groupWords = words(group['name'] as String? ?? '');
+  if (groupWords.isEmpty) return false;
+  return tasks.any((task) => task.courseId == course && task.status == 'open' && task.dueAt.isAfter(now)
+      && groupWords.intersection(words(task.title)).isNotEmpty);
+}
+
+int groupRecommendationScore(Map<String, dynamic> group, List<TaskItem> tasks, String course, String uid, DateTime now) {
+  if (group['deleting'] == true) return -100;
+  final members = List<String>.from(group['memberIds'] ?? []);
+  final maxSize = (group['maxSize'] as num?)?.toInt() ?? 0;
+  final joined = members.contains(uid);
+  if (!joined && (maxSize <= 0 || members.length >= maxSize)) return -50;
+  return (joined ? 2 : 1) + (groupMatchesUpcomingTask(group, tasks, course, now) ? 5 : 0);
 }
 
 class LiveChatScreen extends StatefulWidget {

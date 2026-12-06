@@ -5,7 +5,8 @@ service firebase.storage {
     function isEdu() {
       return request.auth != null
         && request.auth.token.email.lower().matches('.*[.]edu$')
-        && request.auth.token.email_verified == true;
+        && request.auth.token.email_verified == true
+        && !firestore.exists(/databases/(default)/documents/accountDeletions/$(request.auth.uid));
     }
 
     // Syllabus PDFs: private to the owner, PDF only, under 10 MB.
@@ -13,6 +14,16 @@ service firebase.storage {
       allow read, delete: if isEdu() && request.auth.uid == uid;
       allow create, update: if isEdu() && request.auth.uid == uid
         && request.resource.contentType == 'application/pdf'
+        && request.resource.size < 10 * 1024 * 1024;
+    }
+
+    // Personal study images are private to their owner. Metadata is validated
+    // separately from PDFs so arbitrary file types are not accepted.
+    match /study_images/{uid}/{fileName} {
+      allow read, delete: if isEdu() && request.auth.uid == uid;
+      allow create, update: if isEdu() && request.auth.uid == uid
+        && request.resource.contentType in ['image/jpeg', 'image/png']
+        && request.resource.size > 0
         && request.resource.size < 10 * 1024 * 1024;
     }
 

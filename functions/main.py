@@ -17,7 +17,7 @@ from firebase_functions import https_fn, options, firestore_fn, scheduler_fn
 
 import plan_adapter
 import timer_logic
-from campus_logic import active_session_member, common_availability, overlaps
+from campus_logic import active_session_member, common_availability, overlaps, session_is_open
 
 initialize_app()
 REGION = "us-east1"
@@ -33,12 +33,91 @@ def _uid(req: https_fn.CallableRequest) -> str:
     return req.auth.uid
 
 
+def _active_uid(req: https_fn.CallableRequest) -> str:
+    uid = _uid(req)
+    if firestore.client().collection("accountDeletions").document(uid).get().exists:
+        raise https_fn.HttpsError(Err.FAILED_PRECONDITION, "Account deletion is in progress.")
+    return uid
+
+
+def _assert_active_in_transaction(db, tx, uid):
+    marker = db.collection("accountDeletions").document(uid).get(transaction=tx)
+    if marker.exists:
+        raise https_fn.HttpsError(Err.FAILED_PRECONDITION, "Account deletion is in progress.")
+
+
+def _finish_account_deletion(ref):
+    """Lease cleanup so retries and a second callable do not run together."""
+    import account_deletion
+
+    db = firestore.client()
+    now = datetime.now(timezone.utc)
+
+    @firestore.transactional
+    def claim(tx):
+        snap = ref.get(transaction=tx)
+        if not snap.exists:
+            return False
+        data = snap.to_dict()
+        if data.get("state") == "done" or data.get("leaseUntil", now) > now:
+            return False
+        tx.update(ref, {"state": "working", "leaseUntil": now + timedelta(minutes=10),
+                        "attempts": int(data.get("attempts", 0)) + 1})
+        return True
+
+    if not claim(db.transaction()):
+        return
+    try:
+        account_deletion.purge_account(db, ref.id)
+    except Exception:
+        ref.update({"state": "pending", "leaseUntil": datetime.now(timezone.utc) + timedelta(minutes=5)})
+        raise
+    ref.update({"state": "done", "leaseUntil": datetime.now(timezone.utc),
+                "finishedAt": firestore.SERVER_TIMESTAMP})
+
+
+@https_fn.on_call(region=REGION, timeout_sec=540, max_instances=5)
+def delete_account(req: https_fn.CallableRequest) -> dict:
+    """Request irreversible account deletion with a recent verified sign-in."""
+    from google.api_core.exceptions import AlreadyExists
+
+    uid = _uid(req)
+    token_time = (req.auth.token or {}).get("auth_time")
+    if not isinstance(token_time, (int, float)) or time.time() - token_time > 600 or token_time > time.time() + 60:
+        raise https_fn.HttpsError(Err.FAILED_PRECONDITION, "Sign out and sign in again before deleting your account.")
+    ref = firestore.client().collection("accountDeletions").document(uid)
+    try:
+        ref.create({"state": "pending", "createdAt": firestore.SERVER_TIMESTAMP,
+                    "leaseUntil": datetime.now(timezone.utc), "attempts": 0})
+    except AlreadyExists:
+        pass
+    try:
+        _finish_account_deletion(ref)
+    except Exception:
+        # The durable marker remains and the scheduled worker will resume.
+        return {"deletionRequested": True, "cleanupPending": True}
+    return {"deletionRequested": True, "cleanupPending": False}
+
+
+@scheduler_fn.on_schedule(schedule="every 5 minutes", region=REGION)
+def retry_account_deletions(event: scheduler_fn.ScheduledEvent) -> None:
+    """Complete account cleanup after a callable crash or transient error."""
+    import logging
+    db = firestore.client()
+    for state in ("pending", "working"):
+        for snapshot in db.collection("accountDeletions").where("state", "==", state).limit(500).stream():
+            try:
+                _finish_account_deletion(snapshot.reference)
+            except Exception:
+                logging.exception("Account cleanup retry failed")
+
+
 @https_fn.on_call(region=REGION, memory=options.MemoryOption.GB_1, timeout_sec=60, max_instances=10)
 def generate_plan(req: https_fn.CallableRequest) -> dict:
     """data: {weekStart: 'YYYY-MM-DD', tzOffsetMinutes: int, mode?: baseline|heuristic|optimizer}"""
     from planner.api import solve  # imported lazily: OR-Tools is heavy on cold start
 
-    uid = _uid(req)
+    uid = _active_uid(req)
     data = req.data or {}
     mode = data.get("mode", "optimizer")
     if mode not in ("baseline", "heuristic", "optimizer"):
@@ -67,6 +146,10 @@ def generate_plan(req: https_fn.CallableRequest) -> dict:
     now = datetime.now(timezone.utc)
     problem = plan_adapter.build_problem(profile, tasks, sessions, week_start, now, focus_history)
     result = solve(problem, mode=mode, time_limit_s=5.0)
+    if problem["overdueTaskIds"]:
+        result["issues"].append({"code": "OVERDUE_TASKS", "severity": "warning",
+            "message": "Some unfinished tasks are overdue and were not scheduled. Review their deadlines.",
+            "taskIds": problem["overdueTaskIds"]})
     if problem["historyEstimatedTaskIds"]:
         result["issues"].append({"code": "HISTORY_ESTIMATE", "severity": "warning",
             "message": "Some missing estimates use your reported completion times for this course; they are suggestions.",
@@ -76,6 +159,8 @@ def generate_plan(req: https_fn.CallableRequest) -> dict:
     doc = plan_adapter.plan_document(result, week_start)
     doc["generatedAt"] = firestore.SERVER_TIMESTAMP
     # Deterministic document id: a retried call overwrites the same plan (idempotent).
+    if db.collection("accountDeletions").document(uid).get().exists:
+        raise https_fn.HttpsError(Err.FAILED_PRECONDITION, "Account deletion is in progress.")
     user_ref.collection("plans").document(week_id).set(doc)
     return {"weekId": week_id, "mode": result["mode"], "metrics": result["metrics"],
             "unscheduled": result["unscheduled"], "issues": result["issues"],
@@ -85,7 +170,7 @@ def generate_plan(req: https_fn.CallableRequest) -> dict:
 @https_fn.on_call(region=REGION, max_instances=20)
 def timer_action(req: https_fn.CallableRequest) -> dict:
     """data: {courseId, groupId, action: start|pause|resume|end, requestId, durationSec?}"""
-    uid = _uid(req)
+    uid = _active_uid(req)
     d = req.data or {}
     for k in ("courseId", "groupId", "action", "requestId"):
         if not isinstance(d.get(k), str) or not d[k]:
@@ -97,6 +182,7 @@ def timer_action(req: https_fn.CallableRequest) -> dict:
 
     @firestore.transactional
     def run(tx):
+        _assert_active_in_transaction(db, tx, uid)
         group = group_ref.get(transaction=tx)
         if not group.exists or group.to_dict().get("deleting", False) or uid not in (group.to_dict().get("memberIds") or []):
             raise https_fn.HttpsError(Err.PERMISSION_DENIED, "Only group members can control the timer.")
@@ -124,7 +210,7 @@ def _document_id(value, name):
 @https_fn.on_call(region=REGION, max_instances=20)
 def campus_action(req: https_fn.CallableRequest) -> dict:
     """Transactional room check-in, group membership and study-session actions."""
-    uid = _uid(req)
+    uid = _active_uid(req)
     d = req.data if isinstance(req.data, dict) else {}
     action = d.get("action")
     db = firestore.client()
@@ -138,6 +224,7 @@ def campus_action(req: https_fn.CallableRequest) -> dict:
 
         @firestore.transactional
         def room_tx(tx):
+            _assert_active_in_transaction(db, tx, uid)
             room = room_ref.get(transaction=tx)
             active = active_ref.get(transaction=tx)
             check = check_ref.get(transaction=tx)
@@ -173,6 +260,7 @@ def campus_action(req: https_fn.CallableRequest) -> dict:
     course_id = _document_id(d.get("courseId"), "course ID")
     group_id = _document_id(d.get("groupId"), "group ID")
     group_ref = db.collection("courses").document(course_id).collection("groups").document(group_id)
+    tombstone_ref = db.collection("courses").document(course_id).collection("deletedGroups").document(group_id)
     session_ref = None
     start = end = None
     if action in ("propose_session", "revise_session"):
@@ -194,6 +282,7 @@ def campus_action(req: https_fn.CallableRequest) -> dict:
 
     @firestore.transactional
     def group_tx(tx):
+        _assert_active_in_transaction(db, tx, uid)
         group = group_ref.get(transaction=tx)
         profile = user_ref.get(transaction=tx)
         session = session_ref.get(transaction=tx) if action in ("respond_session", "revise_session") else None
@@ -206,6 +295,7 @@ def campus_action(req: https_fn.CallableRequest) -> dict:
                 raise https_fn.HttpsError(Err.PERMISSION_DENIED, "Only the owner can delete the group.")
             if not g.get("deleting", False):
                 tx.update(group_ref, {"deleting": True})
+            tx.set(tombstone_ref, {"deletedAt": firestore.SERVER_TIMESTAMP})
             return {"deleting": True}
         if g.get("deleting", False):
             raise https_fn.HttpsError(Err.FAILED_PRECONDITION, "This group is being deleted.")
@@ -219,6 +309,11 @@ def campus_action(req: https_fn.CallableRequest) -> dict:
             return {"joined": True}
         if uid not in members:
             raise https_fn.HttpsError(Err.PERMISSION_DENIED, "Only group members can do this.")
+        if action in ("respond_session", "revise_session"):
+            if not session.exists:
+                raise https_fn.HttpsError(Err.NOT_FOUND, "Session not found.")
+            if not session_is_open(session.to_dict(), datetime.now(timezone.utc)):
+                raise https_fn.HttpsError(Err.FAILED_PRECONDITION, "This session is no longer open for changes.")
         if action == "leave":
             remaining = [m for m in members if m != uid]
             if not remaining:
@@ -301,14 +396,14 @@ def campus_action(req: https_fn.CallableRequest) -> dict:
 @https_fn.on_call(region=REGION, max_instances=20)
 def server_clock(req: https_fn.CallableRequest) -> dict:
     """Return current server time for a client clock-offset estimate."""
-    _uid(req)
+    _active_uid(req)
     return {"epochSeconds": time.time()}
 
 
 @https_fn.on_call(region=REGION, max_instances=20)
 def group_contacts(req: https_fn.CallableRequest) -> dict:
     """Expose opted-in contact information only to members of the same group."""
-    uid = _uid(req)
+    uid = _active_uid(req)
     data = req.data if isinstance(req.data, dict) else {}
     course = _document_id(data.get("courseId"), "course ID")
     group_id = _document_id(data.get("groupId"), "group ID")
@@ -330,7 +425,7 @@ def group_contacts(req: https_fn.CallableRequest) -> dict:
 @https_fn.on_call(region=REGION, max_instances=20)
 def group_availability(req: https_fn.CallableRequest) -> dict:
     """Return shared recurring windows without exposing individual schedules."""
-    uid = _uid(req)
+    uid = _active_uid(req)
     data = req.data if isinstance(req.data, dict) else {}
     course = _document_id(data.get("courseId"), "course ID")
     group_id = _document_id(data.get("groupId"), "group ID")
@@ -343,39 +438,127 @@ def group_availability(req: https_fn.CallableRequest) -> dict:
     return {"slots": common_availability(profiles)}
 
 
-def _notify_group(event, sender, title, body):
-    """Best-effort FCM alert with one delivery attempt per Firestore event."""
+def _deliver_notification(ref, now=None):
+    """Claim a queued notification; retry transient failures after a lease expires.
+
+    A process may die after FCM accepts a message and before Firestore records
+    success. Such a message can be delivered twice; exactly-once is not possible
+    with these two separate services.
+    """
     from firebase_admin import messaging
+    from notification_logic import retry_delay_seconds
+
+    db = firestore.client()
+    now = now or datetime.now(timezone.utc)
+
+    @firestore.transactional
+    def claim(tx):
+        snap = ref.get(transaction=tx)
+        if not snap.exists:
+            return None
+        data = snap.to_dict()
+        if data.get("state") not in ("pending", "sending"):
+            return None
+        if data.get("nextAttemptAt") and data["nextAttemptAt"] > now:
+            return None
+        attempts = int(data.get("attempts", 0)) + 1
+        # The lease also recovers from a worker that dies after claiming.
+        tx.update(ref, {"state": "sending", "attempts": attempts,
+                        "nextAttemptAt": now + timedelta(minutes=5)})
+        return {**data, "attempts": attempts}
+
+    queued = claim(db.transaction())
+    if queued is None:
+        return
+    group = db.collection("courses").document(queued["courseId"]).collection("groups").document(queued["groupId"]).get()
+    if not group.exists or group.to_dict().get("deleting", False):
+        ref.update({"state": "done", "tokens": [], "finishedAt": firestore.SERVER_TIMESTAMP})
+        return
+    members = set(group.to_dict().get("memberIds") or [])
+    owners = queued.get("tokenOwners") or {}
+    tokens = []
+    for token in queued.get("tokens") or []:
+        owner = owners.get(token)
+        if not owner or owner not in members or db.collection("accountDeletions").document(owner).get().exists:
+            continue
+        profile = db.collection("users").document(owner).get().to_dict() or {}
+        if token in (profile.get("fcmTokens") or []):
+            tokens.append(token)
+    if not tokens:
+        ref.update({"state": "done", "tokens": [], "finishedAt": firestore.SERVER_TIMESTAMP})
+        return
+    try:
+        response = messaging.send_each_for_multicast(messaging.MulticastMessage(
+            tokens=tokens, notification=messaging.Notification(
+                title=queued["title"], body=queued["body"]),
+            data={"courseId": queued["courseId"], "groupId": queued["groupId"]}))
+        retry = []
+        for token, result in zip(tokens, response.responses):
+            if not result.success:
+                if isinstance(result.exception, messaging.UnregisteredError):
+                    owner = (queued.get("tokenOwners") or {}).get(token)
+                    if owner:
+                        try:
+                            db.collection("users").document(owner).update({
+                                "fcmTokens": firestore.ArrayRemove([token])})
+                        except Exception:
+                            pass  # Account cleanup may have removed this profile.
+                else:
+                    retry.append(token)
+        if len(response.responses) != len(tokens):
+            retry = tokens
+    except Exception:
+        retry = tokens
+    if retry and queued["attempts"] < 8:
+        ref.update({"state": "pending", "tokens": retry,
+                    "nextAttemptAt": datetime.now(timezone.utc) + timedelta(
+                        seconds=retry_delay_seconds(queued["attempts"]))})
+    else:
+        ref.update({"state": "failed" if retry else "done", "tokens": retry,
+                    "finishedAt": firestore.SERVER_TIMESTAMP})
+
+
+def _notify_group(event, sender, title, body):
+    """Persist a notification before sending so a scheduled worker can recover it."""
     from google.api_core.exceptions import AlreadyExists
     import hashlib
 
     db = firestore.client()
-    # Creating the marker atomically prevents a retried trigger from sending twice.
     marker = db.collection("notificationEvents").document(hashlib.sha256(event.id.encode()).hexdigest())
-    try:
-        marker.create({"createdAt": firestore.SERVER_TIMESTAMP})
-    except AlreadyExists:
-        return
     try:
         course, group_id = event.params["courseId"], event.params["groupId"]
         group = db.collection("courses").document(course).collection("groups").document(group_id).get()
         if not group.exists or group.to_dict().get("deleting", False):
             return
-        tokens = set()
+        token_owners = {}
         for member in group.to_dict().get("memberIds", []):
             if member == sender:
                 continue
             profile = db.collection("users").document(member).get().to_dict() or {}
-            tokens.update(profile.get("fcmTokens", []))
-        if tokens:
-            messaging.send_each_for_multicast(messaging.MulticastMessage(
-                tokens=list(tokens)[:500], notification=messaging.Notification(title=title, body=body),
-                data={"courseId": course, "groupId": group_id}))
-    except Exception:
-        # Permit a trigger retry when the attempt raises. A send may already
-        # have reached a device, so retries can still result in duplicates.
-        marker.delete()
-        raise
+            for token in profile.get("fcmTokens", []):
+                if isinstance(token, str) and token:
+                    token_owners[token] = member
+        marker.create({"state": "pending", "createdAt": firestore.SERVER_TIMESTAMP,
+                       "nextAttemptAt": datetime.now(timezone.utc), "attempts": 0,
+                       "tokens": sorted(token_owners)[:500], "tokenOwners": token_owners,
+                       "courseId": course,
+                       "groupId": group_id, "title": title, "body": body})
+    except AlreadyExists:
+        pass
+    _deliver_notification(marker)
+
+
+@scheduler_fn.on_schedule(schedule="every 5 minutes", region=REGION)
+def retry_notifications(event: scheduler_fn.ScheduledEvent) -> None:
+    """Recover pending work, including a claimed send whose worker died."""
+    import logging
+    db = firestore.client()
+    for state in ("pending", "sending"):
+        for snapshot in db.collection("notificationEvents").where("state", "==", state).limit(500).stream():
+            try:
+                _deliver_notification(snapshot.reference)
+            except Exception:
+                logging.exception("Notification retry failed")
 
 
 @firestore_fn.on_document_created(document="courses/{courseId}/groups/{groupId}/messages/{messageId}", region=REGION)

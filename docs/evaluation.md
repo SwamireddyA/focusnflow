@@ -3,6 +3,14 @@
 Owner: Swamireddy Ailuri · Reproduce: `python eval/generate.py && python eval/run_eval.py 3`
 Raw results: `eval/results/summary.csv`, `per_scenario.csv`, `by_archetype.csv`, `edge_cases.csv`
 
+## Latest rerun — 2026-12-06
+
+The current CSVs were regenerated with Python 3.14 using `/tmp/focusnflow-venv/bin/python eval/run_eval.py 3` (720 planner runs). For the 200 normal synthetic personas, feasibility was 10.5% / 53.5% / 59.5% for baseline / heuristic / optimizer. Mean unscheduled hours were 3.272 / 3.963 / 3.647; mean deadline-risk tasks were 1.895 / 2.305 / 2.070. The baseline had 3.14 conflicts per persona, versus zero for both constrained planners. Mean workload standard deviation was 1.991 / 1.272 / 1.253 hours. These figures do not establish real-student performance. The baseline placed more work and had lower deadline risk while violating the modeled constraints. The optimizer's median measured run time was 101 ms in this environment, with no optimizer fallbacks in normal scenarios. In 40 half-availability scenarios, mean deadline-risk counts were 4.05 / 4.70 / 4.275, respectively. Runtime and some solver outcomes vary by machine and solver version.
+
+The new group suggestion sorts enrolled-course groups locally by whether a public group name shares a distinctive word with the student's upcoming private task title and whether the group has space. A deterministic test covers a match, a generic name, a full group and the wrong course. The resource card selects an official GSU page from the next unfinished task's course or writing-related title, with a general library fallback; a test covers these branches. There is no ground-truth group-fit or resource-use dataset, no measured precision or recall, and no claim that these rules improve outcomes over alphabetical or generic links. Room amenity suggestions are likewise an unvalidated user preference.
+
+The detailed analysis below describes an earlier evaluation run; its raw CSV files were replaced by this rerun, so its exact timings, pairwise comparisons, and individual examples should not be presented as measurements from the latest run. The synthetic harness exercises planner inputs directly: it does not measure the new Firestore adapter's session boundaries, overdue warnings, or history-estimate accuracy.
+
 ## Setup
 
 | Item | Value |
@@ -89,4 +97,5 @@ Daily cap 6 h, a break after 90 minutes of difficulty 4-5 work, a 24 h risk wind
 
 * All data are synthetic; there is no real-student validation yet.
 * The evaluator measures the plan, not whether students follow it.
+* Recorded results predate the fractional-second session-boundary fix and rounding partial estimates up to a full half-hour slot. Re-run the evaluation before treating the numbers as evidence for later code. The offline fallback does not check group sessions, prerequisites or recovery limits and must not be represented as conflict-free.
 * The recorded scheduler results predate the optional course-history estimate. The app can use a median of at least three explicitly reported completed-task durations for missing estimates in the same course. A separate five-case synthetic check (`python3 eval/history_estimates.py`) gives mean absolute errors of 1.40 hours for history and 0.80 hours for the difficulty-3 default. The history heuristic is worse on this small illustrative set: one case predicts 1 hour for a 4-hour task. This does not establish real-student accuracy or show how estimate errors affect the optimizer; more data and evaluation are needed.
