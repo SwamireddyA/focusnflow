@@ -11,8 +11,8 @@ The course project page and the team's proposal are the sources for this checkli
 | Sessions and group availability | `campus_action`, `group_availability` | Test transactional conflict handling, revisions and notifications under concurrent requests |
 | Shared timer | `timer_action`, `lib/features/timer`, unit tests | Measure synchronization and reconnect behavior on two devices |
 | Featured AI and graduate optimization | `functions/planner`, `eval`, `docs/evaluation.md` | Evaluate new user-reported history heuristic; personalized group recommendations and end-to-end test |
-| Authentication, Firestore and Functions | Firebase client and Python functions; CI tests | Configure and deploy to the correct project; verify with real accounts |
-| Storage and Messaging | `syllabi_screen.dart`, `push_registration.dart`, notification queue and scheduled retry | Verify upload, download, permissions, recovery, duplicates and push on actual devices |
+| Authentication, Firestore and Functions | Firebase client and Python functions; CI tests; console inspection found no Auth provider or Firestore database, and Functions requires Blaze | Confirm irreversible database region and billing, configure and deploy to the correct project; verify with real accounts |
+| Storage and Messaging | `syllabi_screen.dart`, `push_registration.dart`, notification queue and scheduled retry; console says Storage requires Blaze | Verify upload, download, permissions, recovery, duplicates and push on actual devices after service setup |
 | Remote Config, Analytics and Crashlytics | Client integrations and debug crash action | Verify live toggle, funnel and crash in console; complete missing event coverage |
 | Security and reliability | `firestore.rules`, `storage.rules`, emulator tests | Check deployment, adversarial concurrency and recovery, account deletion, secrets and costs |
 | Repository and submission | README, AI usage log, architecture, security and evaluation notes | Final tested APK, presentation and accessible links; live individual ownership evidence |
