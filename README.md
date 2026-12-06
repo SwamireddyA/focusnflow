@@ -87,5 +87,6 @@ Before submission, enable the Firebase services above, deploy rules/functions, s
 * [Architecture and trust boundaries](docs/ARCHITECTURE.md)
 * [Security notes](docs/SECURITY.md)
 * [Planner evaluation (FOC-G1, FOC-G2)](docs/evaluation.md)
+* [Final submission and presentation checklist](docs/SUBMISSION_AND_PRESENTATION.md)
 * [Swamireddy's ownership notes](docs/OWNERSHIP_Swamireddy.md)
 * [AI usage log](AI_Usage_Log.md)
