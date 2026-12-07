@@ -24,6 +24,16 @@ REGION = "us-east1"
 Err = https_fn.FunctionsErrorCode
 
 
+def _run_transaction(operation, db):
+    """Turn an exhausted Firestore retry into a client-visible retry hint."""
+    try:
+        return operation(db.transaction())
+    except ValueError as exc:
+        if "Failed to commit transaction in" not in str(exc):
+            raise
+        raise https_fn.HttpsError(Err.ABORTED, "Concurrent change. Please try again.") from exc
+
+
 def _uid(req: https_fn.CallableRequest) -> str:
     if req.auth is None:
         raise https_fn.HttpsError(Err.UNAUTHENTICATED, "Sign in first.")
@@ -197,7 +207,7 @@ def timer_action(req: https_fn.CallableRequest) -> dict:
             tx.set(state_ref, {**new, "serverUpdatedAt": firestore.SERVER_TIMESTAMP})
         return new
 
-    state = run(db.transaction())
+    state = _run_transaction(run, db)
     return {"status": state["status"], "version": state["version"],
             "remainingSec": round(timer_logic.remaining_seconds(state, time.time()))}
 
@@ -253,7 +263,7 @@ def campus_action(req: https_fn.CallableRequest) -> dict:
                 tx.update(room_ref, {"occupancy": max(0, count - 1), "lastReportAt": firestore.SERVER_TIMESTAMP})
             return {"roomId": room_id if action == "check_in" else None}
 
-        return room_tx(db.transaction())
+        return _run_transaction(room_tx, db)
 
     if action not in ("join", "leave", "remove_member", "delete_group", "propose_session", "revise_session", "respond_session"):
         raise https_fn.HttpsError(Err.INVALID_ARGUMENT, "Unknown campus action.")
@@ -381,7 +391,7 @@ def campus_action(req: https_fn.CallableRequest) -> dict:
         tx.update(session_ref, {"acceptedBy": accepted})
         return {"accepted": d["accept"]}
 
-    result = group_tx(db.transaction())
+    result = _run_transaction(group_tx, db)
     if action == "delete_group":
         # Keep the marked parent until every child collection is removed, so
         # an interrupted operation can be retried by the owner.

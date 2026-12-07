@@ -42,9 +42,14 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - run: npm install
+      - run: pip install -r functions/requirements.txt pytest
       - run: npm run test:rules
       - run: npm run test:storage
+      - run: GCLOUD_PROJECT=demo-focusnflow npm run test:transactions
 
   flutter:
     name: Flutter analyze + unit tests

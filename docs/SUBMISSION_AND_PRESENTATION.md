@@ -65,11 +65,11 @@ The [project page](https://codd.cs.gsu.edu/~lhenry23/mad/Projects/Project2/fa/v2
 
 | Service | Evidence called for by the assignment | Current live evidence gap |
 | --- | --- | --- |
-| Authentication | Email/password, at least one social provider, roles, password reset. | Console project lacks enabled providers; authenticated workflow not observed. |
-| Firestore | Realtime documented schema, composite indexes, least-privilege security rules. | Emulator rules tests exist; actual project database and multi-account flow not verified. |
+| Authentication | Email/password, at least one social provider, roles, password reset. | Email/Password and Google enabled; Android signing fingerprints registered. Authenticated workflow and password reset not observed. |
+| Firestore | Realtime documented schema, composite indexes, least-privilege security rules. | Default `nam5` database created, rules/indexes deployed, composite indexes READY; multi-account flow not verified. |
 | Storage | Image/media upload and download, rules, upload progress UI. | Emulator rules tests exist; live app upload/download and progress not observed. |
 | Messaging | FCM push topics, deep links, in-app alerts. | Actual push/deep link and retry behavior not verified. |
-| Functions | At least two Firestore-triggered serverless functions. | Python tests exist; deployed or end-to-end trigger effects not observed. |
+| Functions | At least two Firestore-triggered serverless functions. | Python and emulator group transaction tests exist; Functions require Blaze, which the owner declined for now. No deployed trigger effects observed. |
 | Remote Config | Runtime flag/seasonal theme and live toggle. | Console/client toggle not demonstrated. |
 | Analytics | Custom events and funnel **visible on Analytics dashboard during demo**. | No dashboard evidence. |
 | Crashlytics | Forced test crash **captured and symbolicated/deobfuscated in console**. | No console evidence. |
@@ -88,4 +88,4 @@ For each Must-Solve Challenge, link a measurable acceptance criterion, a decisio
 - [ ] Exact tested APK downloadable, installable, and workflow verified in the documented environment; signing and demo account limitations stated.
 - [ ] Both iCollege URL entries submitted; repo, deck, APK and video opened from signed-out or approved grader context.
 
-As of December 6, these gates are **not all met**. Do not mark the draft PR ready, merge it, or call the submission complete based only on CI, emulator rules tests, or an APK reaching the sign-in screen.
+As of December 7, these gates are **not all met**. Do not mark the draft PR ready, merge it, or call the submission complete based only on CI, emulator rules tests, or an APK reaching the sign-in screen. The current Spark plan blocks the required live Functions and Storage evidence until the owner approves a billing-enabled alternative; a disclosed simulation may support a demo, but must not be described as live deployment.

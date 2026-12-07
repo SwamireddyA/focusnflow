@@ -1,0 +1,108 @@
+"""Transactions against a real Firestore emulator, never the live project.
+
+Run with: firebase emulators:exec --only firestore --project demo-focusnflow
+  "/tmp/focusnflow-venv/bin/pytest -q functions/tests/test_firestore_emulator.py"
+"""
+import os
+from concurrent.futures import ThreadPoolExecutor
+from inspect import unwrap
+from types import SimpleNamespace
+from uuid import uuid4
+
+import pytest
+from firebase_functions import https_fn
+from google.auth.credentials import AnonymousCredentials
+from google.cloud import firestore
+
+import main
+
+
+pytestmark = pytest.mark.skipif(
+    not os.environ.get("FIRESTORE_EMULATOR_HOST") or
+    os.environ.get("GCLOUD_PROJECT") != "demo-focusnflow",
+    reason="Only run against the demo Firestore emulator",
+)
+
+
+def request(uid, action, course_id, group_id):
+    return SimpleNamespace(
+        auth=SimpleNamespace(uid=uid, token={"email": f"{uid}@example.edu", "email_verified": True}),
+        data={"action": action, "courseId": course_id, "groupId": group_id},
+    )
+
+
+@pytest.fixture
+def group(monkeypatch):
+    # The emulator accepts anonymous transport credentials; never load a live
+    # service account or application-default credential for this test.
+    db = firestore.Client(project="demo-focusnflow", credentials=AnonymousCredentials())
+    monkeypatch.setattr(main.firestore, "client", lambda: db)
+    course_id = f"test-{uuid4().hex}"
+    group_id = "group"
+    owner = f"owner-{uuid4().hex}"
+    members = [f"member-{uuid4().hex}" for _ in range(2)]
+    db.collection("courses").document(course_id).set({"code": course_id})
+    ref = db.collection("courses").document(course_id).collection("groups").document(group_id)
+    ref.set({"name": "Emulator group", "ownerId": owner, "memberIds": [owner], "maxSize": 2})
+    for uid in [owner, *members]:
+        db.collection("users").document(uid).set({"enrolledCourseIds": [course_id]})
+    yield db, course_id, group_id, owner, members, ref
+    db.recursive_delete(db.collection("courses").document(course_id))
+    for uid in [owner, *members]:
+        db.recursive_delete(db.collection("users").document(uid))
+
+
+def test_concurrent_join_never_exceeds_capacity(group):
+    _, course, group_id, owner, members, ref = group
+
+    def join(uid):
+        try:
+            return unwrap(main.campus_action)(request(uid, "join", course, group_id))
+        except https_fn.HttpsError:
+            return None
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(join, members))
+    assert sum(result is not None for result in results) == 1
+    final = ref.get().to_dict()
+    assert final["ownerId"] == owner
+    assert len(final["memberIds"]) == final["maxSize"] == 2
+
+
+def test_owner_deletion_cleans_children_and_blocks_non_owner(group):
+    _, course, group_id, owner, members, ref = group
+    ref.update({"memberIds": [owner, members[0]]})
+    ref.collection("messages").document("one").set({"text": "emulator data"})
+    ref.collection("studySessions").document("one").set({"title": "emulator data"})
+
+    with pytest.raises(https_fn.HttpsError):
+        unwrap(main.campus_action)(request(members[0], "delete_group", course, group_id))
+    assert ref.get().exists
+
+    assert unwrap(main.campus_action)(request(owner, "delete_group", course, group_id)) == {"deleted": True}
+    assert not ref.get().exists
+    assert not list(ref.collection("messages").stream())
+    assert not list(ref.collection("studySessions").stream())
+    tombstone = ref.parent.parent.collection("deletedGroups").document(group_id)
+    assert tombstone.get().exists
+
+
+def test_interrupted_deletion_blocks_join_then_owner_retry_completes(group, monkeypatch):
+    db, course, group_id, owner, members, ref = group
+    ref.collection("messages").document("one").set({"text": "emulator data"})
+    original_delete = db.recursive_delete
+
+    def interrupted(_collection):
+        raise RuntimeError("simulated cleanup interruption")
+
+    monkeypatch.setattr(db, "recursive_delete", interrupted)
+    with pytest.raises(RuntimeError, match="interruption"):
+        unwrap(main.campus_action)(request(owner, "delete_group", course, group_id))
+    monkeypatch.setattr(db, "recursive_delete", original_delete)
+
+    assert ref.get().to_dict()["deleting"] is True
+    with pytest.raises(https_fn.HttpsError):
+        unwrap(main.campus_action)(request(members[0], "join", course, group_id))
+    assert unwrap(main.campus_action)(request(owner, "delete_group", course, group_id)) == {"deleted": True}
+    assert not ref.get().exists
+    assert not list(ref.collection("messages").stream())

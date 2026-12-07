@@ -4,7 +4,7 @@ Flutter + Firebase app with live study-space availability, course study groups, 
 
 **Team:** Swamireddy Ailuri (SwamireddyA) · Gowtham Revanur (Grevanur) · Graduate track
 **Firebase project:** `focusnflow-gsu-gr-2026` · Android package `edu.gsu.focusnflow`
-**Final deliverables:** Add the team’s demo video, slide deck, and a tested APK link after they have been produced. The current build and Firebase deployment have not been verified against the complete submission checklist.
+**Final deliverables:** Add the team’s demo video, slide deck, and a tested APK link after they have been produced. Firestore is deployed, but the current Spark plan blocks live Functions and Storage; the app has not passed the complete submission checklist.
 
 ## Status
 
@@ -18,7 +18,7 @@ Flutter + Firebase app with live study-space availability, course study groups, 
 | Rooms and occupancy (F2), groups (F3), chat (F4), sessions + FCM (F5) | Firebase-backed implementation; deployment and multi-device verification required | Gowtham |
 | Storage, Analytics, Crashlytics, Remote Config, APK | Client integration added; console setup, deployment, device testing and release verification remain | Gowtham |
 
-Room check-ins and membership changes are transactional Cloud Functions. Messages and sessions stream from Firestore; notification triggers are best effort and may be lost after a delivery attempt. Sample room records are illustrative and must not be represented as verified live campus data. Deploy and test with real accounts before presenting shared features. See [readiness and verification](docs/READINESS.md) for remaining gaps and evidence.
+Room check-ins and membership changes are implemented as transactional Cloud Functions but are not deployed. Messages and sessions stream from Firestore; notification triggers can be lost before queue creation or duplicated after an accepted send. Sample room records are illustrative and must not be represented as verified live campus data. Deploy and test with real accounts before presenting shared features. See [readiness and verification](docs/READINESS.md) for remaining gaps and evidence.
 
 ## Repository layout
 
@@ -46,14 +46,16 @@ firebase use default            # focusnflow-gsu-gr-2026 (from .firebaserc)
 ```
 
 Firebase console (project owner):
-1. **Authentication:** enable Email/Password and Google.
-2. **Firestore** and **Storage:** create them in production mode.
-3. **Remote Config:** add `planner_mode` = `optimizer`.
-4. **Blaze plan:** Cloud Functions need billing. Review current pricing, free-tier limits and budgets before enabling it; actual costs depend on usage and are not guaranteed to be zero.
+1. **Authentication:** Email/Password and Google are enabled. The Android app has SHA-1 and SHA-256 for its current debug-signing key; refresh the client configuration and rebuild, then verify sign-in with permitted accounts.
+2. **Firestore:** the default Standard database exists in `nam5`; rules and indexes were deployed on December 6, 2026, and the composite indexes reported READY on December 7. Verify rules with real accounts.
+3. **Remote Config:** add and verify `planner_mode` = `optimizer`.
+4. **Blaze plan:** the owner chose to remain on Spark. Functions and Storage require a billing-enabled plan in this console, so the commands below cannot complete yet. Review pricing, budgets and billing before changing that decision; actual costs are not guaranteed to be zero.
 
 ```bash
-firebase deploy --only firestore,storage   # rules + indexes
-firebase deploy --only functions           # Python 3.12, us-east1
+firebase deploy --only firestore --project focusnflow-gsu-gr-2026  # already deployed; rerun after rule/index edits
+# Only after Blaze is explicitly approved and enabled:
+firebase deploy --only storage --project focusnflow-gsu-gr-2026
+firebase deploy --only functions --project focusnflow-gsu-gr-2026
 ```
 Storage rules consult Firestore for account-deletion markers. Firebase may ask the project owner to grant the Rules service agent access to Firestore when deploying these rules. Functions also require permission to remove the app's private Storage files and Auth accounts. Inspect the project and billing before deployment.
 
@@ -74,6 +76,7 @@ flutter test                            # widget + unit tests
 pytest -q functions/tests               # planner, timer, deletion and adapter tests
 npm install && npm run test:rules       # security rules on the Firestore emulator
 npm run test:storage                    # Storage and Firestore emulators together
+GCLOUD_PROJECT=demo-focusnflow npm run test:transactions # real Firestore emulator transactions
 python eval/run_eval.py 3               # full 3-way planner evaluation (about 5 minutes)
 flutter build apk --release             # APK for the GitHub Release
 ```

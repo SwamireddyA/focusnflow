@@ -49,6 +49,6 @@
 
 ## Costs and latency (measured locally, not in production)
 
-* Optimizer: median 265 ms, p95 696 ms, max 3.0 s at the evaluation's 3 s limit (200 students, 2 CPU cores). Production uses a 5 s limit and 1 GB memory.
+* Optimizer: median 100.55 ms and mean 116.78 ms in the latest 200-persona synthetic evaluation (3 s solver limit, 2 workers). Firebase invocation and cold starts are excluded. The configured server solver limit is 5 s, but production performance is unmeasured.
 * Each plan reads the profile, its tasks and matching accepted sessions, and writes one plan. Actual cost depends on the number of matching documents and must be measured in the deployed project.
 * Not yet measured: cold-start time of the Python function with OR-Tools (expected a few seconds; mitigated by the offline fallback and a 30 s client timeout).
