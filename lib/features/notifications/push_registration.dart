@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import '../../core/firebase_services.dart';
 import 'package:flutter/material.dart';
 
 /// Registers this device after sign-in. Session alerts are best-effort;
@@ -65,9 +65,9 @@ class _PushRegistrationState extends State<PushRegistration> {
   }
 
   Future<void> save(String token) async {
-    if (FirebaseAuth.instance.currentUser?.uid != widget.uid) return;
+    if (appAuth.currentUser?.uid != widget.uid) return;
     try {
-      await FirebaseFirestore.instance
+      await appFirestore
           .collection('users')
           .doc(widget.uid)
           .update({

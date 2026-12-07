@@ -1,3 +1,4 @@
+import '../../core/firebase_services.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
@@ -14,8 +15,8 @@ class _SyllabiScreenState extends State<SyllabiScreen> {
   bool loading = true;
   String? error;
   List<Reference> files = [];
-  Reference get directory => FirebaseStorage.instance.ref('syllabi/${widget.uid}');
-  Reference get imageDirectory => FirebaseStorage.instance.ref('study_images/${widget.uid}');
+  Reference get directory => appStorage.ref('syllabi/${widget.uid}');
+  Reference get imageDirectory => appStorage.ref('study_images/${widget.uid}');
 
   @override
   void initState() { super.initState(); refresh(); }

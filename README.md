@@ -20,6 +20,8 @@ Flutter + Firebase app with live study-space availability, course study groups, 
 
 Room check-ins and membership changes are implemented as transactional Cloud Functions but are not deployed. Messages and sessions stream from Firestore; notification triggers can be lost before queue creation or duplicated after an accepted send. Sample room records are illustrative and must not be represented as verified live campus data. Deploy and test with real accounts before presenting shared features. See [readiness and verification](docs/READINESS.md) for remaining gaps and evidence.
 
+**Free demonstration:** [Run the isolated Auth, Firestore, Functions and Storage emulators](docs/FREE_DEMO.md) with disposable verified `example.edu` accounts. An orange banner distinguishes this build from the live Firebase project. The emulator flow tests server actions and two Firestore triggers, but it does not prove live FCM, Analytics or Crashlytics behavior. This is the path for the current Spark-only decision; no billing upgrade is required to run it locally.
+
 ## Repository layout
 
 | Path | What | Owner |
@@ -77,13 +79,14 @@ pytest -q functions/tests               # planner, timer, deletion and adapter t
 npm install && npm run test:rules       # security rules on the Firestore emulator
 npm run test:storage                    # Storage and Firestore emulators together
 GCLOUD_PROJECT=demo-focusnflow npm run test:transactions # real Firestore emulator transactions
+npm run test:full-stack             # authenticated callables, cleanup, two triggers on isolated emulators
 python eval/run_eval.py 3               # full 3-way planner evaluation (about 5 minutes)
 flutter build apk --release             # APK for the GitHub Release
 ```
 
-CI (`.github/workflows/ci.yml`) runs pytest, the rules tests and Flutter analyze/test on every push and pull request. CI does not deploy Firebase, produce a release APK, or validate notifications and shared behavior on physical devices.
+CI (`.github/workflows/ci.yml`) also runs the full-stack emulator flow on Python 3.12 for pull requests. CI does not deploy Firebase, produce a release APK, or validate notifications and shared behavior on physical devices.
 
-Before submission, enable the Firebase services above, deploy rules/functions, seed appropriate rooms, and test two verified accounts: check in/out including a full room, join a group, exchange messages, accept a study session, and start/pause the same timer on both devices. Test a notification on a supported device. Confirm actual Firebase costs and billing before enabling paid services.
+Before submission, exercise the [free emulator walkthrough](docs/FREE_DEMO.md) on an Android emulator with two disposable accounts and record actual screen-level outcomes. Separately verify any required live Analytics, Crashlytics, Remote Config and FCM evidence if the course expects console output; do not describe the local emulator as a deployed service. Confirm actual Firebase costs and billing before enabling paid services.
 
 ## Docs
 
@@ -91,5 +94,6 @@ Before submission, enable the Firebase services above, deploy rules/functions, s
 * [Security notes](docs/SECURITY.md)
 * [Planner evaluation (FOC-G1, FOC-G2)](docs/evaluation.md)
 * [Final submission and presentation checklist](docs/SUBMISSION_AND_PRESENTATION.md)
+* [Free emulator demonstration](docs/FREE_DEMO.md)
 * [Swamireddy's ownership notes](docs/OWNERSHIP_Swamireddy.md)
 * [AI usage log](AI_Usage_Log.md)

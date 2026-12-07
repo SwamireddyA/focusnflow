@@ -1,6 +1,6 @@
+import '../../core/firebase_services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,8 +12,8 @@ import '../auth/auth_repository.dart';
 import '../planner/planner_repository.dart';
 import '../planner/task_item.dart';
 
-final _db = FirebaseFirestore.instance;
-final _functions = FirebaseFunctions.instanceFor(region: 'us-east1');
+final _db = appFirestore;
+final _functions = appFunctions;
 
 String roomAvailability({required int? occupancy, required int capacity, required DateTime? lastReport, required DateTime now}) {
   if (occupancy == null || occupancy < 0 || capacity <= 0 || lastReport == null || lastReport.isAfter(now)) return 'Unknown';
@@ -442,7 +442,7 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
 
   Future<void> send() async {
     final text = input.text.trim();
-    final uid = FirebaseAuth.instance.currentUser?.uid;
+    final uid = appAuth.currentUser?.uid;
     if (text.isEmpty || uid == null || busy) return;
     setState(() => busy = true);
     try {
@@ -553,7 +553,7 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
           if (!snapshot.data!.exists)
             return const Center(child: Text('Group unavailable.'));
           final g = snapshot.data!.data()!;
-          final uid = FirebaseAuth.instance.currentUser?.uid;
+          final uid = appAuth.currentUser?.uid;
           if (!(g['memberIds'] as List? ?? []).contains(uid))
             return const Center(
               child: Text('Join this group to open its chat.'),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../profile/onboarding_screen.dart';
+import '../../core/demo_environment.dart';
 import '../notifications/push_registration.dart';
 import '../profile/profile_repository.dart';
 import 'auth_repository.dart';
@@ -40,7 +41,7 @@ class AuthGate extends ConsumerWidget {
           ),
           data: (p) => p == null
               ? const OnboardingScreen()
-              : PushRegistration(
+              : useFirebaseEmulators ? child : PushRegistration(
                   key: ValueKey(user.uid),
                   uid: user.uid,
                   onOpen: onNotificationOpen,

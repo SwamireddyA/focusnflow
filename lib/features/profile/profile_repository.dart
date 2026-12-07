@@ -1,3 +1,4 @@
+import '../../core/firebase_services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -27,7 +28,7 @@ class ProfileRepository {
 
 }
 
-final profileRepositoryProvider = Provider<ProfileRepository>((ref) => ProfileRepository(FirebaseFirestore.instance));
+final profileRepositoryProvider = Provider<ProfileRepository>((ref) => ProfileRepository(appFirestore));
 
 /// null = signed in but no profile yet (show onboarding).
 final profileProvider = StreamProvider<UserProfile?>((ref) {

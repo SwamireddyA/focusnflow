@@ -50,7 +50,7 @@ app.*.map.json
 # Python Cloud Functions and evaluation
 __pycache__/
 *.pyc
-functions/venv/
+functions/venv
 .pytest_cache/
 
 # Node (rules tests)

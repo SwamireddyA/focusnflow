@@ -1,3 +1,4 @@
+import '../../core/firebase_services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -304,7 +305,7 @@ class _SuggestedRoomsState extends State<_SuggestedRooms> {
 
   @override
   Widget build(BuildContext context) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-    stream: FirebaseFirestore.instance.collection('rooms').snapshots(),
+    stream: appFirestore.collection('rooms').snapshots(),
     builder: (context, snapshot) {
       if (snapshot.hasError) return const Text('Room suggestions are unavailable.');
       if (!snapshot.hasData) return const SizedBox.shrink();

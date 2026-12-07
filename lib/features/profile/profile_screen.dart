@@ -1,9 +1,11 @@
+import '../../core/firebase_services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/foundation.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 
+import '../../core/demo_environment.dart';
 import '../auth/auth_repository.dart';
 import 'onboarding_screen.dart';
 import 'profile_repository.dart';
@@ -67,7 +69,7 @@ class ProfileScreen extends ConsumerWidget {
                 'not medical advice. Change them to fit you.'),
           ),
           const SizedBox(height: 24),
-          if (kDebugMode && !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS))
+          if (kDebugMode && !useFirebaseEmulators && !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS))
             TextButton(
               onPressed: () async {
                 final confirmed = await showDialog<bool>(context: context, builder: (c) => AlertDialog(
@@ -96,7 +98,7 @@ class ProfileScreen extends ConsumerWidget {
               );
               if (ok == true) {
                 try {
-                  await FirebaseFunctions.instanceFor(region: 'us-east1')
+                  await appFunctions
                       .httpsCallable('delete_account', options: HttpsCallableOptions(
                         timeout: const Duration(minutes: 10),
                       )).call();

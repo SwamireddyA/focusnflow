@@ -1,3 +1,4 @@
+import '../../core/firebase_services.dart';
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -5,6 +6,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import '../../core/demo_environment.dart';
 
 import '../auth/auth_repository.dart';
 import '../profile/profile.dart';
@@ -92,6 +94,7 @@ class PlannerRepository {
 }
 
 final remoteConfigProvider = FutureProvider<FirebaseRemoteConfig?>((ref) async {
+  if (useFirebaseEmulators) return null; // No Remote Config emulator.
   try {
     final rc = FirebaseRemoteConfig.instance;
     await rc.setDefaults(const {'planner_mode': 'optimizer'});
@@ -107,8 +110,8 @@ final remoteConfigProvider = FutureProvider<FirebaseRemoteConfig?>((ref) async {
 });
 
 final plannerRepositoryProvider = Provider<PlannerRepository>((ref) => PlannerRepository(
-      FirebaseFirestore.instance,
-      FirebaseFunctions.instanceFor(region: 'us-east1'),
+      appFirestore,
+      appFunctions,
       ref.watch(remoteConfigProvider).value,
     ));
 
