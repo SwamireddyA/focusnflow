@@ -10,16 +10,25 @@ to users/{uid}/plans/* and .../timer/state.
 from __future__ import annotations
 
 import time
+import os
 from datetime import datetime, timedelta, timezone
 
 from firebase_admin import firestore, initialize_app
 from firebase_functions import https_fn, options, firestore_fn, scheduler_fn
+from google.auth.credentials import AnonymousCredentials
 
 import plan_adapter
 import timer_logic
 from campus_logic import active_session_member, common_availability, overlaps, session_is_open
 
-initialize_app()
+if (os.environ.get('GCLOUD_PROJECT') == 'demo-focusnflow'
+        and os.environ.get('FIRESTORE_EMULATOR_HOST')
+        and os.environ.get('FIREBASE_AUTH_EMULATOR_HOST')):
+    # CI has no Google ADC. Anonymous credentials are valid only for this
+    # isolated emulator project; production still uses platform credentials.
+    initialize_app(AnonymousCredentials(), {'projectId': 'demo-focusnflow'})
+else:
+    initialize_app()
 REGION = "us-east1"
 Err = https_fn.FunctionsErrorCode
 
