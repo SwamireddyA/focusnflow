@@ -87,10 +87,10 @@ jobs:
         with:
           channel: stable
       - run: flutter pub get
-      - run: flutter build apk --release --dart-define=FNF_USE_EMULATORS=true
+      - run: flutter build apk --release --dart-define=FNF_USE_EMULATORS=true --dart-define=FNF_FIRESTORE_EMULATOR_PORT=8082
       - uses: actions/upload-artifact@v4
         with:
-          name: focusnflow-emulator-demo-apk
+          name: focusnflow-emulator-demo-8082-apk
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 7
