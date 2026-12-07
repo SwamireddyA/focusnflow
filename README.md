@@ -50,7 +50,7 @@ firebase use default            # focusnflow-gsu-gr-2026 (from .firebaserc)
 Firebase console (project owner):
 1. **Authentication:** Email/Password and Google are enabled. The Android app has SHA-1 and SHA-256 for its current debug-signing key; refresh the client configuration and rebuild, then verify sign-in with permitted accounts.
 2. **Firestore:** the default Standard database exists in `nam5`; rules and indexes were deployed on December 6, 2026, and the composite indexes reported READY on December 7. Verify rules with real accounts.
-3. **Remote Config:** add and verify `planner_mode` = `optimizer`.
+3. **Remote Config:** published version 1 contains `planner_mode` = `optimizer` (verified by CLI on December 7). A client fetch and change to `heuristic` then back still need an actual device walkthrough.
 4. **Blaze plan:** the owner chose to remain on Spark. Functions and Storage require a billing-enabled plan in this console, so the commands below cannot complete yet. Review pricing, budgets and billing before changing that decision; actual costs are not guaranteed to be zero.
 
 ```bash

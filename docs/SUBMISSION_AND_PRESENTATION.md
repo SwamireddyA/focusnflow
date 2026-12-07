@@ -70,7 +70,7 @@ The [project page](https://codd.cs.gsu.edu/~lhenry23/mad/Projects/Project2/fa/v2
 | Storage | Image/media upload and download, rules, upload progress UI. | Emulator rules tests exist; live app upload/download and progress not observed. |
 | Messaging | FCM push topics, deep links, in-app alerts. | Actual push/deep link and retry behavior not verified. |
 | Functions | At least two Firestore-triggered serverless functions. | Python and emulator group transaction tests exist; Functions require Blaze, which the owner declined for now. No deployed trigger effects observed. |
-| Remote Config | Runtime flag/seasonal theme and live toggle. | Console/client toggle not demonstrated. |
+| Remote Config | Runtime flag/seasonal theme and live toggle. | Published template version 1 has `planner_mode=optimizer`; client fetch and changed live toggle not demonstrated. |
 | Analytics | Custom events and funnel **visible on Analytics dashboard during demo**. | No dashboard evidence. |
 | Crashlytics | Forced test crash **captured and symbolicated/deobfuscated in console**. | No console evidence. |
 | Featured AI | Bounded explainable study plan, baseline, reproducible named metrics, changed live input, failure/privacy/fallback. | Synthetic evaluation documented; demonstrate actual app behavior and state limits. |
