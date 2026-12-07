@@ -1,4 +1,14 @@
 from types import SimpleNamespace
+import pytest
+
+
+def test_flutter_callable_integer_decoding_rejects_malformed_values():
+    import main
+    assert main._callable_int({'@type': 'type.googleapis.com/google.protobuf.Int64Value', 'value': '-300'}) == -300
+    assert main._callable_int(1500) == 1500
+    for value in (True, {'@type': 'other', 'value': '1'}, {'value': '1'}, '2.5'):
+        with pytest.raises(ValueError):
+            main._callable_int(value)
 
 import pytest
 from firebase_functions import https_fn

@@ -100,6 +100,16 @@ def test_callables_capacity_timer_and_two_firestore_triggers(demo):
 
     status, _ = callable_action("server_clock", {}, first_token)
     assert status == 200
+    # Flutter's callable codec wraps Dart ints as protobuf Int64Value JSON.
+    monday = datetime.now(timezone.utc).date()
+    monday -= timedelta(days=monday.weekday())
+    status, plan = callable_action("generate_plan", {
+        "weekStart": monday.isoformat(),
+        "tzOffsetMinutes": {"@type": "type.googleapis.com/google.protobuf.Int64Value", "value": "330"},
+        "mode": "optimizer",
+    }, first_token)
+    assert status == 200, plan
+    assert plan["result"]["weekId"] == monday.isoformat()
     status, _ = callable_action("campus_action", {"action": "check_in", "roomId": room_id}, first_token)
     assert status == 200
     status, _ = callable_action("campus_action", {"action": "check_in", "roomId": room_id}, second_token)
@@ -113,7 +123,8 @@ def test_callables_capacity_timer_and_two_firestore_triggers(demo):
     assert status == 200
     assert group.get().to_dict()["memberIds"] == [first_uid, second_uid]
     timer = {"courseId": course, "groupId": group_id, "action": "start",
-             "requestId": uuid4().hex, "durationSec": 1500}
+             "requestId": uuid4().hex,
+             "durationSec": {"@type": "type.googleapis.com/google.protobuf.Int64Value", "value": "1500"}}
     status, started = callable_action("timer_action", timer, second_token)
     assert status == 200
     status, repeated = callable_action("timer_action", timer, second_token)

@@ -62,7 +62,8 @@ void main() {
     expect(roomAvailability(occupancy: 2, capacity: 10, lastReport: now, now: now), 'Available');
     expect(roomAvailability(occupancy: -1, capacity: 10, lastReport: now, now: now), 'Unknown');
     expect(roomAvailability(occupancy: 2, capacity: 0, lastReport: now, now: now), 'Unknown');
-    expect(roomAvailability(occupancy: 2, capacity: 10, lastReport: now.add(const Duration(seconds: 1)), now: now), 'Unknown');
+    expect(roomAvailability(occupancy: 2, capacity: 10, lastReport: now.add(const Duration(seconds: 1)), now: now), 'Available');
+    expect(roomAvailability(occupancy: 2, capacity: 10, lastReport: now.add(const Duration(minutes: 3)), now: now), 'Unknown');
   });
   test('room freshness distinguishes available, full, stale and unknown', () {
     final now = DateTime(2026, 11, 28, 12);

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../auth/auth_repository.dart';
@@ -87,7 +88,9 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
       } catch (_) { /* Analytics must not block planning. */ }
       if (mounted) setState(() => _localPlan = local);
     } catch (e) {
-      if (mounted) setState(() => _error = 'Could not make a plan: $e');
+      if (mounted) setState(() => _error = e is FirebaseFunctionsException
+          ? 'Could not make a plan: ${e.message ?? 'Please check your inputs and try again.'}'
+          : 'Could not make a plan. Check your connection and try again.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -280,7 +283,7 @@ List<Map<String, dynamic>> rankSuggestedRooms(
     final last = room['lastReport'];
     final capacity = room['capacity'];
     final occupied = room['occupancy'];
-    return last is DateTime && !last.isAfter(now) &&
+    return last is DateTime && !last.isAfter(now.add(const Duration(minutes: 2))) &&
         now.difference(last) <= const Duration(minutes: 15) &&
         capacity is int && occupied is int && occupied >= 0 && capacity > occupied;
   }).toList();

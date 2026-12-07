@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import time
 import os
+import logging
 from datetime import datetime, timedelta, timezone
 
 from firebase_admin import firestore, initialize_app
@@ -31,6 +32,19 @@ else:
     initialize_app()
 REGION = "us-east1"
 Err = https_fn.FunctionsErrorCode
+
+
+def _callable_int(value):
+    """Accept an integer or the protobuf Int64Value JSON sent by Flutter callables."""
+    if isinstance(value, dict):
+        if set(value) != {'@type', 'value'} or value['@type'] != 'type.googleapis.com/google.protobuf.Int64Value':
+            raise ValueError('Invalid callable integer')
+        value = value['value']
+    if isinstance(value, bool) or not isinstance(value, (int, str)):
+        raise ValueError('Invalid callable integer')
+    if isinstance(value, str) and (not value or not value.lstrip('-').isdigit()):
+        raise ValueError('Invalid callable integer')
+    return int(value)
 
 
 def _run_transaction(operation, db):
@@ -142,7 +156,7 @@ def generate_plan(req: https_fn.CallableRequest) -> dict:
     if mode not in ("baseline", "heuristic", "optimizer"):
         raise https_fn.HttpsError(Err.INVALID_ARGUMENT, "Unknown planner mode.")
     try:
-        tz_offset = int(data.get("tzOffsetMinutes", 0))
+        tz_offset = _callable_int(data.get("tzOffsetMinutes", 0))
         if not -720 <= tz_offset <= 840:
             raise ValueError("Invalid UTC offset")
         week_start = plan_adapter.parse_week_start(str(data["weekStart"]), tz_offset)
@@ -194,6 +208,10 @@ def timer_action(req: https_fn.CallableRequest) -> dict:
     for k in ("courseId", "groupId", "action", "requestId"):
         if not isinstance(d.get(k), str) or not d[k]:
             raise https_fn.HttpsError(Err.INVALID_ARGUMENT, f"Missing {k}.")
+    try:
+        duration = _callable_int(d['durationSec']) if 'durationSec' in d else None
+    except ValueError:
+        raise https_fn.HttpsError(Err.INVALID_ARGUMENT, "Invalid timer duration.")
 
     db = firestore.client()
     group_ref = db.collection("courses").document(d["courseId"]).collection("groups").document(d["groupId"])
@@ -209,7 +227,7 @@ def timer_action(req: https_fn.CallableRequest) -> dict:
         current = snap.to_dict() if snap.exists else None
         try:
             new = timer_logic.apply_action(current, d["action"], time.time(), uid,
-                                           d["requestId"], d.get("durationSec"))
+                                           d["requestId"], duration)
         except timer_logic.TimerError as e:
             raise https_fn.HttpsError(Err.FAILED_PRECONDITION, str(e))
         if new is not current and new != current:

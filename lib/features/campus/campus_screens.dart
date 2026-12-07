@@ -1,4 +1,5 @@
 import '../../core/firebase_services.dart';
+import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
@@ -16,7 +17,9 @@ final _db = appFirestore;
 final _functions = appFunctions;
 
 String roomAvailability({required int? occupancy, required int capacity, required DateTime? lastReport, required DateTime now}) {
-  if (occupancy == null || occupancy < 0 || capacity <= 0 || lastReport == null || lastReport.isAfter(now)) return 'Unknown';
+  // Emulator and device clocks can differ by a few seconds. A materially
+  // future-dated report is still untrusted.
+  if (occupancy == null || occupancy < 0 || capacity <= 0 || lastReport == null || lastReport.isAfter(now.add(const Duration(minutes: 2)))) return 'Unknown';
   if (now.difference(lastReport) > const Duration(minutes: 15)) return 'Stale';
   return occupancy >= capacity ? 'Full' : 'Available';
 }
@@ -45,6 +48,21 @@ class LiveSpacesScreen extends ConsumerStatefulWidget {
 class _LiveSpacesScreenState extends ConsumerState<LiveSpacesScreen> {
   bool fourSeats = false;
   String? amenity;
+  Timer? _freshnessTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _freshnessTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _freshnessTimer?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
