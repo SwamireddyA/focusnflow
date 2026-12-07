@@ -21,7 +21,7 @@ Current readiness and setup caveats are documented in [READINESS.md](READINESS.m
 
 ## Detailed verification checklist — 2026-12-06
 
-Sources: [official project and graduate rubric](https://codd.cs.gsu.edu/~lhenry23/mad/Projects/Project2/fa/v2/index.html), [submission requirements](https://codd.cs.gsu.edu/~lhenry23/mad/Projects/Project2/fa/v2/Additional_Requirements.html), [project instructions](https://codd.cs.gsu.edu/~lhenry23/mad/Projects/Project2/fa/v2/Special_Project_Instructions.html), and the team's proposal. Status describes code observed, not acceptance. See the [submission and presentation checklist](SUBMISSION_AND_PRESENTATION.md) and [free emulator demo](FREE_DEMO.md). The three prior CI jobs passed on PR head `8cdefe5`; that run does not prove the current unpushed changes or live deployment.
+Sources: [official project and graduate rubric](https://codd.cs.gsu.edu/~lhenry23/mad/Projects/Project2/fa/v2/index.html), [submission requirements](https://codd.cs.gsu.edu/~lhenry23/mad/Projects/Project2/fa/v2/Additional_Requirements.html), [project instructions](https://codd.cs.gsu.edu/~lhenry23/mad/Projects/Project2/fa/v2/Special_Project_Instructions.html), and the team's proposal. Status describes code observed, not acceptance. See the [submission and presentation checklist](SUBMISSION_AND_PRESENTATION.md) and [free emulator demo](FREE_DEMO.md). All four GitHub Actions jobs passed on PR head `eef42f2` (run 47731564132); that run does not prove live deployment or Android GUI behavior.
 
 | Requirement | Implementation and automated evidence | Outstanding acceptance evidence / work |
 | --- | --- | --- |
