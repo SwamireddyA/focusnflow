@@ -20,7 +20,7 @@ Flutter + Firebase app with live study-space availability, course study groups, 
 
 Room check-ins and membership changes are implemented as transactional Cloud Functions but are not deployed. Messages and sessions stream from Firestore; notification triggers can be lost before queue creation or duplicated after an accepted send. Sample room records are illustrative and must not be represented as verified live campus data. Deploy and test with real accounts before presenting shared features. See [readiness and verification](docs/READINESS.md) for remaining gaps and evidence.
 
-**Free demonstration:** [Run the isolated Auth, Firestore, Functions and Storage emulators](docs/FREE_DEMO.md) with disposable verified `example.edu` accounts. An orange banner distinguishes this build from the live Firebase project. The emulator flow tests server actions and two Firestore triggers, but it does not prove live FCM, Analytics or Crashlytics behavior. This is the path for the current Spark-only decision; no billing upgrade is required to run it locally.
+**Free demonstration:** [Run the isolated Auth, Firestore, Functions and Storage emulators](docs/FREE_DEMO.md) with disposable verified `example.edu` accounts. An orange banner distinguishes this build from the live Firebase project. The emulator flow tests server actions and three Firestore triggers, but it does not prove live FCM, Analytics or Crashlytics behavior. This is the path for the current Spark-only decision; no billing upgrade is required to run it locally.
 
 ## Repository layout
 
@@ -79,7 +79,7 @@ pytest -q functions/tests               # planner, timer, deletion and adapter t
 npm install && npm run test:rules       # security rules on the Firestore emulator
 npm run test:storage                    # Storage and Firestore emulators together
 GCLOUD_PROJECT=demo-focusnflow npm run test:transactions # real Firestore emulator transactions
-npm run test:full-stack             # authenticated callables, cleanup, two triggers on isolated emulators
+npm run test:full-stack             # authenticated callables, cleanup, three triggers on isolated emulators
 python eval/run_eval.py 3               # full 3-way planner evaluation (about 5 minutes)
 flutter build apk --release             # APK for the GitHub Release
 ```

@@ -132,17 +132,42 @@ def test_callables_capacity_timer_and_two_firestore_triggers(demo):
         "end": (start + timedelta(hours=1)).isoformat(),
     }, first_token)
     assert status == 200, result
+    session_id = result["result"]["sessionId"]
 
-    # Firestore's Eventarc bridge is asynchronous. Both trigger types create
+    status, _ = callable_action("campus_action", {
+        "action": "respond_session", "courseId": course, "groupId": group_id,
+        "sessionId": session_id, "accept": True,
+    }, second_token)
+    assert status == 200
+    other_group_id = "overlap-group"
+    db.collection("courses").document(course).collection("groups").document(other_group_id).set({
+        "name": "Other group", "ownerId": second_uid,
+        "memberIds": [second_uid], "maxSize": 2,
+    })
+    status, _ = callable_action("campus_action", {
+        "action": "propose_session", "courseId": course, "groupId": other_group_id,
+        "start": start.isoformat(), "end": (start + timedelta(hours=1)).isoformat(),
+    }, second_token)
+    assert status == 400  # accepted session blocks an overlapping proposal
+    status, _ = callable_action("campus_action", {
+        "action": "revise_session", "courseId": course, "groupId": group_id,
+        "sessionId": session_id, "start": (start + timedelta(hours=2)).isoformat(),
+        "end": (start + timedelta(hours=3)).isoformat(),
+    }, first_token)
+    assert status == 200
+    revised = group.collection("studySessions").document(session_id).get().to_dict()
+    assert revised["acceptedBy"] == [first_uid] and len(revised["history"]) == 1
+
+    # Firestore's Eventarc bridge is asynchronous. Three trigger types create
     # distinct queue records and complete without contacting FCM (no tokens).
     deadline = time.monotonic() + 20
     while time.monotonic() < deadline:
         events = [d.to_dict() for d in db.collection("notificationEvents").stream()]
         titles = {event.get("title") for event in events if event.get("state") == "done"}
-        if {"New group message", "New study session"} <= titles:
+        if {"New group message", "New study session", "Study session changed"} <= titles:
             break
         time.sleep(0.25)
-    assert {"New group message", "New study session"} <= titles
+    assert {"New group message", "New study session", "Study session changed"} <= titles
 
 
 def test_account_deletion_transfers_owner_and_cleans_private_data(demo):
@@ -166,3 +191,22 @@ def test_account_deletion_transfers_owner_and_cleans_private_data(demo):
     assert db.collection("accountDeletions").document(uid).get().to_dict()["state"] == "done"
     with pytest.raises(auth.UserNotFoundError):
         auth.get_user(uid)
+
+
+def test_group_deletion_denies_nonowner_and_removes_children(demo):
+    db, course, group_id, _, group, first, second, _ = demo
+    _, owner_token = first
+    _, other_token = second
+    group.collection("messages").document("old").set({"text": "Disposable"})
+    group.collection("studySessions").document("old").set({"title": "Disposable"})
+    command = {"action": "delete_group", "courseId": course, "groupId": group_id}
+    status, _ = callable_action("campus_action", command, other_token)
+    assert status == 403 and group.get().exists
+    status, result = callable_action("campus_action", command, owner_token)
+    assert status == 200, result
+    assert result["result"]["deleted"] is True
+    assert not group.get().exists
+    assert not group.collection("messages").document("old").get().exists
+    assert not group.collection("studySessions").document("old").get().exists
+    tombstone = db.collection("courses").document(course).collection("deletedGroups").document(group_id)
+    assert tombstone.get().exists

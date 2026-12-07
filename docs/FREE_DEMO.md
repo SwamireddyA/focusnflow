@@ -17,7 +17,7 @@ flutter analyze --no-fatal-infos
 flutter test
 ```
 
-`test:full-stack` starts the isolated `demo-focusnflow` Auth, Firestore, Functions and Storage emulators and tests authenticated callable HTTP requests, room capacity, group membership, timer replay and authorization, and Firestore-triggered notification queue records for a message and new session. The test users have no FCM tokens, so it does not prove push delivery. The scheduled jobs need a Pub/Sub emulator and separate tests. CI runs this suite on Python 3.12.
+`test:full-stack` starts the isolated `demo-focusnflow` Auth, Firestore, Functions and Storage emulators. Three cases test authenticated callable HTTP requests, room capacity, group membership, timer replay and authorization, session conflict/revision, account cleanup and group deletion, plus Firestore-triggered queue records for a message, new session and revision. The test users have no FCM tokens, so it does not prove push delivery. The scheduled jobs need a Pub/Sub emulator and separate tests. CI runs this suite on Python 3.12.
 
 ## Manual Android walkthrough
 
