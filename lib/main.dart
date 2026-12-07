@@ -34,7 +34,10 @@ Future<void> main() async {
     ));
     final host = emulatorHost;
     await appAuth.useAuthEmulator(host, 9099);
-    appFirestore.useFirestoreEmulator(host, 8080);
+    appFirestore.useFirestoreEmulator(
+      host,
+      const int.fromEnvironment('FNF_FIRESTORE_EMULATOR_PORT', defaultValue: 8080),
+    );
     appFunctions.useFunctionsEmulator(host, 5001);
     await appStorage.useStorageEmulator(host, 9199);
     // There are no Analytics, Crashlytics or FCM emulators.

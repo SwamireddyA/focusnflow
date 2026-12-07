@@ -86,7 +86,7 @@ python eval/run_eval.py 3               # full 3-way planner evaluation (about 5
 flutter build apk --release             # APK for the GitHub Release
 ```
 
-CI (`.github/workflows/ci.yml`) also runs the full-stack emulator flow on Python 3.12 for pull requests. CI does not deploy Firebase, produce a release APK, or validate notifications and shared behavior on physical devices.
+CI (`.github/workflows/ci.yml`) runs the full-stack emulator flow on Python 3.12 and builds a **debug-signed, emulator-mode** Android APK as a seven-day workflow artifact for pull requests. Verify the new job and install the exact artifact before treating it as tested. CI does not deploy Firebase or validate notifications and shared behavior on physical devices. This demo artifact connects only to local emulators and is not a live-project release APK.
 
 Before submission, exercise the [free emulator walkthrough](docs/FREE_DEMO.md) on an Android emulator with two disposable accounts and record actual screen-level outcomes. Separately verify any required live Analytics, Crashlytics, Remote Config and FCM evidence if the course expects console output; do not describe the local emulator as a deployed service. Confirm actual Firebase costs and billing before enabling paid services.
 
