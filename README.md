@@ -22,6 +22,8 @@ Room check-ins and membership changes are implemented as transactional Cloud Fun
 
 **Free demonstration:** [Run the isolated Auth, Firestore, Functions and Storage emulators](docs/FREE_DEMO.md) with disposable verified `example.edu` accounts. An orange banner distinguishes this build from the live Firebase project. The emulator flow tests server actions and three Firestore triggers, but it does not prove live FCM, Analytics or Crashlytics behavior. This is the path for the current Spark-only decision; no billing upgrade is required to run it locally.
 
+**Android evidence:** The current demo APK was installed on `emulator-5554` using a compatible local debug signature and [observed at the sign-in screen](docs/evidence/android-demo-signin.png). This screenshot proves installation, launch and the emulator banner only. The APK has not passed authenticated workflow testing and is not yet a submission artifact. See [readiness and verification](docs/READINESS.md) for the exact build hashes and remaining checks.
+
 ## Repository layout
 
 | Path | What | Owner |
