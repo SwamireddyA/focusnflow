@@ -43,3 +43,7 @@ Sources: [official project and graduate rubric](https://codd.cs.gsu.edu/~lhenry2
 | Final submission and demonstration | Requirements and limitations documented; the port-8082 emulator APK from `02f69d0` passed CI, installed, and displayed the partial authenticated walkthrough in READINESS | Publish a stable tested artifact, create accessible deck and 20–25 minute video; verify links and both iCollege URLs. Both presenters answer an owned lifecycle question. |
 
 The checked-in Android release configuration currently signs with a debug key. An emulator-mode APK is not a live Firebase build. The project is not yet ready for final submission.
+
+## December 8 two-device evidence update
+
+The [two-device local emulator results](evidence/HANDOFF.md#two-device-local-emulator-observation-december-8) document observed group join, message receipt, timer start/pause, session revision, and sequential occupancy to 2/2. For this matrix, interpret earlier statements that two-device behavior was entirely untested in light of these specific observations. Competing capacity/membership requests, timing drift, live Firebase and push delivery remain unverified.

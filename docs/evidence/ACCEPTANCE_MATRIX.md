@@ -24,3 +24,7 @@ Status as observed on **2026-12-08**. `Local` means the isolated `demo-focusnflo
 | Submission/presentation | [Submission checklist](../SUBMISSION_AND_PRESENTATION.md) | Evidence pack and repository prepared | PPT, 20–25 minute video, both iCollege URL entries and signed-out access to all artifacts |
 
 Do not turn an open item into a passing claim without recording the environment, commit/artifact, steps, expected/actual result, and a privacy-safe screenshot or log. A green CI run does not establish a live service or a simultaneous-device behavior.
+
+## December 8 two-device evidence update
+
+See the [observed results and screenshots](HANDOFF.md#two-device-local-emulator-observation-december-8) for local group joining, message receipt, timer start/pause, session revision and sequential occupancy to 2/2. Competing capacity/membership requests, drift, live services and push delivery remain unverified. Earlier statements that two-device behavior was entirely untested are superseded by these specific observations.
