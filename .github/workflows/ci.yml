@@ -101,6 +101,13 @@ jobs:
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 7
+      - run: flutter build apk --release --dart-define=FNF_USE_EMULATORS=true --dart-define=FNF_FIRESTORE_EMULATOR_PORT=8084
+      - uses: actions/upload-artifact@v4
+        with:
+          name: focusnflow-emulator-demo-8084-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 7
 
   full-stack-emulators:
     name: Auth + Firestore + Functions + Storage (emulators)
