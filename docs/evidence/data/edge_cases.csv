@@ -1,0 +1,31 @@
+case,name,mode,issues,planned,feasible,conflicts,unscheduled_h,balance_std_h,max_day_h,deadline_risk,recovery_violations,prereq_violations
+E1,Deadline cluster: 5 tasks due the same night,baseline,-,yes,1,0,0.0,2.202,5.0,0,0,0
+E1,Deadline cluster: 5 tasks due the same night,heuristic,-,yes,1,0,0.0,1.555,3.5,0,0,0
+E1,Deadline cluster: 5 tasks due the same night,optimizer,-,yes,1,0,0.0,1.411,3.0,1,0,0
+E2,Zero free time before the deadline,baseline,-,yes,0,0,2.0,0.0,0.0,1,0,0
+E2,Zero free time before the deadline,heuristic,-,yes,0,0,2.0,0.0,0.0,1,0,0
+E2,Zero free time before the deadline,optimizer,-,yes,0,0,2.0,0.0,0.0,1,0,0
+E3,"Task added the night before (due in 3 h, needs 2 h)",baseline,-,yes,1,0,0.0,1.414,3.0,1,0,0
+E3,"Task added the night before (due in 3 h, needs 2 h)",heuristic,-,yes,1,0,0.0,0.577,2.0,1,0,0
+E3,"Task added the night before (due in 3 h, needs 2 h)",optimizer,-,yes,1,0,0.0,0.577,2.0,1,0,0
+E4,Prerequisite chain of four tasks,baseline,-,yes,0,2,0.0,1.821,5.0,0,0,2
+E4,Prerequisite chain of four tasks,heuristic,-,yes,1,0,0.0,1.425,4.5,0,0,0
+E4,Prerequisite chain of four tasks,optimizer,-,yes,1,0,0.0,0.495,1.5,0,0,0
+E5,More work than availability,baseline,-,yes,0,2,3.0,0.0,5.0,1,2,0
+E5,More work than availability,heuristic,-,yes,0,0,3.0,0.0,5.0,2,0,0
+E5,More work than availability,optimizer,-,yes,0,0,3.0,0.0,5.0,2,0,0
+C1,"Missing estimate (difficulty 4, hours blank)",baseline,MISSING_ESTIMATE,yes,0,1,0.0,1.75,5.0,0,1,0
+C1,"Missing estimate (difficulty 4, hours blank)",heuristic,MISSING_ESTIMATE,yes,1,0,0.0,0.452,1.0,0,0,0
+C1,"Missing estimate (difficulty 4, hours blank)",optimizer,MISSING_ESTIMATE,yes,1,0,0.0,0.452,1.0,0,0,0
+C2,Missing availability,baseline,NO_AVAILABILITY,no (blocked),,,,,,,,
+C2,Missing availability,heuristic,NO_AVAILABILITY,no (blocked),,,,,,,,
+C2,Missing availability,optimizer,NO_AVAILABILITY,no (blocked),,,,,,,,
+C3,Prerequisite cycle,baseline,PREREQ_CYCLE,no (blocked),,,,,,,,
+C3,Prerequisite cycle,heuristic,PREREQ_CYCLE,no (blocked),,,,,,,,
+C3,Prerequisite cycle,optimizer,PREREQ_CYCLE,no (blocked),,,,,,,,
+C4,Conflicting deadlines: prerequisite due after dependent,baseline,CONFLICTING_DEADLINES,yes,0,1,0.0,1.75,5.0,0,0,1
+C4,Conflicting deadlines: prerequisite due after dependent,heuristic,CONFLICTING_DEADLINES,yes,1,0,0.0,1.191,3.5,1,0,0
+C4,Conflicting deadlines: prerequisite due after dependent,optimizer,CONFLICTING_DEADLINES,yes,1,0,0.0,1.129,2.5,0,0,0
+C5,"Finals week: hard tasks, same deadline, recovery breaks needed (FOC-G2 demo)",baseline,-,yes,0,3,0.0,1.5,8.0,0,2,0
+C5,"Finals week: hard tasks, same deadline, recovery breaks needed (FOC-G2 demo)",heuristic,-,yes,0,0,1.0,0.0,6.0,1,0,0
+C5,"Finals week: hard tasks, same deadline, recovery breaks needed (FOC-G2 demo)",optimizer,-,yes,0,0,1.0,0.0,6.0,1,0,0

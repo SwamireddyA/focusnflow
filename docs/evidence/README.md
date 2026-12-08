@@ -1,5 +1,7 @@
 # Local Android emulator screenshots
 
+For a slide/demo author, start with the [self-contained handoff](HANDOFF.md) and [requirement-to-evidence matrix](ACCEPTANCE_MATRIX.md). Small copied evaluation CSVs are in [data](data/); the complete reproducible dataset and method remain under `eval/results/` and [evaluation.md](../evaluation.md).
+
 These images show disposable data in the isolated `demo-focusnflow` Firebase Local Emulator Suite on Android `emulator-5554`. The orange **EMULATOR DEMO** banner identifies this mode. They are not live Firebase deployment, verified GSU room inventory, push delivery, or simultaneous physical-device evidence. No account passwords, tokens or private documents are included.
 
 | Image | Observed state |

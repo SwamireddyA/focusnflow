@@ -1,0 +1,7 @@
+scenario,mode,seeds,scenarios,feasible,feasible_sd,conflicts,conflicts_sd,unscheduled_h,unscheduled_h_sd,balance_std_h,balance_std_h_sd,max_day_h,max_day_h_sd,deadline_risk,deadline_risk_sd,ms,ms_sd
+normal,baseline,5,200,0.105,0.033,3.14,0.132,3.272,0.396,1.991,0.037,5.107,0.058,1.895,0.162,0.005,0.002
+normal,heuristic,5,200,0.535,0.046,0,0.0,3.963,0.544,1.272,0.015,4.078,0.083,2.305,0.137,0.66,0.018
+normal,optimizer,5,200,0.595,0.048,0,0.0,3.647,0.447,1.253,0.039,3.882,0.1,2.07,0.197,116.776,10.451
+half_availability,baseline,1,40,0.05,0.0,2.275,0.0,10.562,0.0,1.438,0.0,5.075,0.0,4.05,0.0,0.0,0.0
+half_availability,heuristic,1,40,0.125,0.0,0,0.0,10.938,0.0,1.255,0.0,4.95,0.0,4.7,0.0,0.273,0.0
+half_availability,optimizer,1,40,0.125,0.0,0,0.0,10.762,0.0,1.285,0.0,4.938,0.0,4.275,0.0,43.45,0.0

@@ -6,6 +6,8 @@ Flutter + Firebase app with live study-space availability, course study groups, 
 **Firebase project:** `focusnflow-gsu-gr-2026` · Android package `edu.gsu.focusnflow`
 **Final deliverables:** The video and slide deck remain to be produced. The [Android emulator demo APK](https://github.com/SwamireddyA/focusnflow/releases/download/emulator-demo-2026-12-08/app-release.apk) is available as a clearly labeled prerelease; it requires the [local setup](docs/FREE_DEMO.md) with Firestore on port 8082 and a clean Android emulator installation. Firestore rules and indexes are deployed, but the current Spark plan blocks live Functions and Storage; the app has not passed the complete submission checklist.
 
+**Presentation handoff:** [Evidence folder](docs/evidence/README.md), including the [fact sheet](docs/evidence/HANDOFF.md), [acceptance matrix](docs/evidence/ACCEPTANCE_MATRIX.md), privacy-safe screenshots and copied synthetic result CSVs. The folder separates local/CI observations from unverified live features for slide and script preparation.
+
 ## Status
 
 | Area | State | Owner |
