@@ -1,6 +1,6 @@
 # FocusNFlow: Campus Study Organizer
 
-Flutter + Firebase app with live study-space availability, course study groups, a shared focus timer, and an AI study planner that turns deadlines and free time into a feasible, balanced plan.
+Flutter + Firebase campus study organizer with reported room availability, course groups, a shared focus timer, and an AI study planner. Shared workflows have been demonstrated with local emulators; live Functions and Storage are not deployed.
 
 **Team:** Swamireddy Ailuri (SwamireddyA) · Gowtham Revanur (Grevanur) · Graduate track
 **Firebase project:** `focusnflow-gsu-gr-2026` · Android package `edu.gsu.focusnflow`
@@ -24,7 +24,7 @@ Room check-ins and membership changes are implemented as transactional Cloud Fun
 
 **Free demonstration:** [Run the isolated Auth, Firestore, Functions and Storage emulators](docs/FREE_DEMO.md) with disposable verified `example.edu` accounts. An orange banner distinguishes this build from the live Firebase project. The emulator flow tests server actions and three Firestore triggers, but it does not prove live FCM, Analytics or Crashlytics behavior. This is the path for the current Spark-only decision; no billing upgrade is required to run it locally.
 
-**Android evidence:** The `02f69d0` CI demo APK passed all five jobs, its raw signature verified, and an offline copy re-signed with the emulator's existing debug certificate installed on Android API 37 without clearing app data. [Disposable-account screenshots](docs/evidence/README.md) show a scheduled smart plan, fresh and stale room reports, an accepted group session, a deleted-message placeholder, and common availability. A disposable group was created and owner-deleted through the UI. A subsequent all-green `b9a579a` port-8083 APK also showed private-file upload/download and a one-device offline message queue/restart/reconnect in the local suite. These are local emulator observations, not live Firebase or simultaneous-device evidence. See [readiness and verification](docs/READINESS.md) for the exact hashes and limits.
+**Android evidence:** The `02f69d0` CI demo APK passed all five jobs, its raw signature verified, and an offline copy re-signed with the emulator's existing debug certificate installed on Android API 37 without clearing app data. [Disposable-account screenshots](docs/evidence/README.md) show a scheduled smart plan, fresh and stale room reports, an accepted group session, a deleted-message placeholder, and common availability. A disposable group was created and owner-deleted through the UI. A subsequent all-green `b9a579a` port-8083 APK also showed private-file upload/download and a one-device offline message queue/restart/reconnect in the local suite. Two active Android emulators subsequently demonstrated message receipt, timer start/pause, a session revision and sequential room occupancy in the local suite; details and limits are in the evidence handoff. None of these proves live Firebase behavior. See [readiness and verification](docs/READINESS.md) for the exact hashes and limits.
 
 ## Repository layout
 
@@ -90,7 +90,7 @@ flutter build apk --release             # live-project client; Functions/Storage
 
 CI (`.github/workflows/ci.yml`) runs the full-stack emulator flow on Python 3.12 and builds a **debug-signed, emulator-mode** Android APK on Firestore port 8082 as a seven-day workflow artifact for pull requests. CI does not deploy Firebase or validate notifications and shared behavior on physical devices. This demo artifact connects only to local emulators and is not a live-project release APK.
 
-The [free emulator walkthrough](docs/FREE_DEMO.md) was exercised sequentially with two disposable accounts on one Android emulator; group deletion was also observed on a separate disposable group. Repeat it for the final recording and test any additional edge cases. Separately verify any required live Analytics, Crashlytics, Remote Config and FCM evidence if the course expects console output; do not describe the local emulator as a deployed service. Confirm actual Firebase costs and billing before enabling paid services.
+The [free emulator walkthrough](docs/FREE_DEMO.md) was exercised with disposable accounts, including selected two-device cases; group deletion was also observed on a separate disposable group. Repeat it for the final recording and test any additional edge cases. Separately verify any required live Analytics, Crashlytics, Remote Config and FCM evidence if the course expects console output; do not describe the local emulator as a deployed service. Confirm actual Firebase costs and billing before enabling paid services.
 
 ## Docs
 

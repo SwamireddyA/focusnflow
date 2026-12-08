@@ -43,10 +43,10 @@ The owner declined a paid Blaze upgrade. Do not initiate billing or assert that 
 1. Repeat two-device tests for simultaneous competing membership and occupancy requests, timer drift, reconnect behavior, and session conflict. The observations below cover sequential operations with both devices active; they do not prove race handling.
 2. Complete an authenticated walkthrough using the published port-8082 APK and a matching local suite. Its clean install and sign-in screen were observed, but its authenticated workflows were not.
 3. Live provider sign-in with a permitted verified `.edu` identity; password reset; actual Analytics dashboard funnel, Remote Config client toggle, Crashlytics report, FCM notification and deep link. Functions/Storage live deployment remains blocked on Spark under the no-paid decision.
-4. Both presenters personally assign and answer distinct owned GR questions in addition to FOC-G1/FOC-G2; capture live screen/video timestamps and attributable contributions. No one has supplied presenter approvals or recordings yet.
+4. Swamireddy is assigned FOC-G1, FOC-G2 and GR-07 (testing); Gowtham is assigned GR-03 (Firebase/reliability). Each must personally review and accept the assignment and explain their own work. Slide numbers and timestamps remain blank until created and recorded.
 5. Create the PowerPoint and 20–25 minute video, check links while signed out, and submit **both** iCollege URLs. The code repository link alone does not satisfy the assignment submission instructions.
 
-For slide generation, use this file and the linked source material as facts; distinguish **local emulator**, **CI**, **published Firebase configuration**, and **unverified live behavior** on every relevant slide. Leave a visible evidence/limitations slide. Ask the presenters for their owned GR question choices and personal explanations rather than inventing their statements.
+For slide generation, use this file and the linked source material as facts; distinguish **local emulator**, **CI**, **published Firebase configuration**, and **unverified live behavior** on every relevant slide. Leave a visible evidence/limitations slide. Ask the presenters to review the assigned questions and provide their own explanations rather than inventing their statements.
 
 ## Two-device local emulator observation, December 8
 
@@ -61,3 +61,16 @@ Both Android emulators used the 8084 CI APK from `27cc8f6` against isolated `dem
 | Check both accounts into two-seat demo room | A showed Full, 2/2 after sequential check-ins. | [Occupancy](two-device-occupancy.png); no successful competing last-seat race or third-user denial observed. |
 
 The attempted concurrent occupancy tap did not operate both app screens and is not a valid race test. Reopening B initially showed cached 0/2 before refresh; no synchronization latency was measured. The official assignment host again failed DNS on this check.
+
+## Presenter assignments (subject to personal review)
+
+| Question | Assigned presenter | Evidence to review | Slide | Video timestamp |
+| --- | --- | --- | --- | --- |
+| FOC-G1 | Swamireddy | [evaluation](../evaluation.md), [summary](data/summary.csv) |  |  |
+| FOC-G2 | Swamireddy | [evaluation](../evaluation.md), [edge cases](data/edge_cases.csv) |  |  |
+| GR-07 testing | Swamireddy | [CI](https://github.com/SwamireddyA/focusnflow/actions/runs/48045880910), [acceptance matrix](ACCEPTANCE_MATRIX.md) |  |  |
+| GR-03 Firebase/reliability | Gowtham | [architecture](../ARCHITECTURE.md), [security](../SECURITY.md), local/live table above |  |  |
+
+On December 8, a fresh signed-out download of the public 8082 APK matched SHA-256 `965a07f92a5219dac3413b36d19b49fd473eaf68d6a5a7d5253881731ee052db`, passed v2 signature verification and clean-installed and launched to sign-in on disposable emulator-5556. [Fresh screenshot](clean-install-emulator-current.png). This does not demonstrate authenticated use of that APK.
+
+At code base `d8c8ff6` plus the new transaction test in this update, Firestore emulator v1.19.8 on localhost:8084 with Python 3.14 ran `functions/tests/test_firestore_emulator.py`: **4 passed**. Two concurrent threads competed to join the last group place: one succeeded and membership stayed at two. Two threads competed to check into the last seat: one succeeded and final occupancy and check-in count both remained one. The suite also verified non-owner deletion denial and recovery after an injected deletion interruption. These are direct callable-handler tests against the Firestore emulator, not two simultaneous Android UI actions or live production behavior. Timer drift remains unmeasured: previous snapshots were taken at different times rather than a common timestamp; a controlled simultaneous capture or clock-offset measurement is needed.

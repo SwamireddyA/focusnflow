@@ -55,3 +55,7 @@ This document records outstanding work, not proof of deployment or submission re
 ## Two-device follow-up (December 8)
 
 Two active Android emulators used the 8084 APK and the isolated four-service local suite. Observed cross-device group joining, one message, timer start/pause, session revision, and sequential room check-ins to 2/2. See [expected and observed results with screenshots](evidence/HANDOFF.md#two-device-local-emulator-observation-december-8). No timer drift, competing occupancy or membership race, third-user full-room denial, or live-service behavior is established.
+
+## Additional transaction and APK checks (December 8)
+
+See [evidence handoff](evidence/HANDOFF.md) for the independently repeated public APK clean install and the four local Firestore transaction tests, including competing last-seat room check-ins and competing group joins. These direct handler tests do not establish simultaneous device behavior or timer drift.

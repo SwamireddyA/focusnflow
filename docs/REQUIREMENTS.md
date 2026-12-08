@@ -46,4 +46,6 @@ The checked-in Android release configuration currently signs with a debug key. A
 
 ## December 8 two-device evidence update
 
-The [two-device local emulator results](evidence/HANDOFF.md#two-device-local-emulator-observation-december-8) document observed group join, message receipt, timer start/pause, session revision, and sequential occupancy to 2/2. For this matrix, interpret earlier statements that two-device behavior was entirely untested in light of these specific observations. Competing capacity/membership requests, timing drift, live Firebase and push delivery remain unverified.
+The [two-device local emulator results](evidence/HANDOFF.md#two-device-local-emulator-observation-december-8) document observed group join, message receipt, timer start/pause, session revision, and sequential occupancy to 2/2. For this matrix, interpret earlier statements that two-device behavior was entirely untested in light of these specific observations. Direct Firestore emulator transaction tests now cover competing capacity and membership requests; device races, timing drift, live Firebase and push delivery remain unverified.
+
+The local Firestore emulator transaction suite now also covers two competing check-ins for one available seat; see the [handoff](evidence/HANDOFF.md). Device-level races and drift remain open.

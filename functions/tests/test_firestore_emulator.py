@@ -7,6 +7,7 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 from inspect import unwrap
 from types import SimpleNamespace
+from threading import Barrier
 from uuid import uuid4
 
 import pytest
@@ -54,8 +55,10 @@ def group(monkeypatch):
 
 def test_concurrent_join_never_exceeds_capacity(group):
     _, course, group_id, owner, members, ref = group
+    ready = Barrier(2)
 
     def join(uid):
+        ready.wait(timeout=10)
         try:
             return unwrap(main.campus_action)(request(uid, "join", course, group_id))
         except https_fn.HttpsError:
@@ -106,3 +109,33 @@ def test_interrupted_deletion_blocks_join_then_owner_retry_completes(group, monk
     assert unwrap(main.campus_action)(request(owner, "delete_group", course, group_id)) == {"deleted": True}
     assert not ref.get().exists
     assert not list(ref.collection("messages").stream())
+
+
+def test_concurrent_check_in_never_exceeds_capacity(group):
+    db, _, _, _, members, _ = group
+    room = db.collection("rooms").document(f"race-{uuid4().hex}")
+    room.set({"capacity": 1, "occupancy": 0, "lastReportAt": None})
+    ready = Barrier(2)
+
+    def check_in(uid):
+        req = SimpleNamespace(
+            auth=SimpleNamespace(uid=uid, token={"email": f"{uid}@example.edu", "email_verified": True}),
+            data={"action": "check_in", "roomId": room.id},
+        )
+        ready.wait(timeout=10)
+        try:
+            return unwrap(main.campus_action)(req)
+        except https_fn.HttpsError as error:
+            return error
+
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(check_in, members))
+        assert sum(isinstance(result, dict) for result in results) == 1
+        failures = [result for result in results if isinstance(result, https_fn.HttpsError)]
+        assert len(failures) == 1
+        assert failures[0].code in (main.Err.FAILED_PRECONDITION, main.Err.ABORTED)
+        assert room.get().to_dict()["occupancy"] == 1
+        assert len(list(room.collection("checkins").stream())) == 1
+    finally:
+        db.recursive_delete(room)
