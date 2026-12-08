@@ -4,7 +4,7 @@ Flutter + Firebase app with live study-space availability, course study groups, 
 
 **Team:** Swamireddy Ailuri (SwamireddyA) · Gowtham Revanur (Grevanur) · Graduate track
 **Firebase project:** `focusnflow-gsu-gr-2026` · Android package `edu.gsu.focusnflow`
-**Final deliverables:** Add the team’s demo video, slide deck, and a tested APK link after they have been produced. Firestore is deployed, but the current Spark plan blocks live Functions and Storage; the app has not passed the complete submission checklist.
+**Final deliverables:** The video and slide deck remain to be produced. The [Android emulator demo APK](https://github.com/SwamireddyA/focusnflow/releases/download/emulator-demo-2026-12-08/app-release.apk) is available as a clearly labeled prerelease; it requires the [local setup](docs/FREE_DEMO.md) with Firestore on port 8082 and a clean Android emulator installation. Firestore rules and indexes are deployed, but the current Spark plan blocks live Functions and Storage; the app has not passed the complete submission checklist.
 
 ## Status
 
@@ -22,7 +22,7 @@ Room check-ins and membership changes are implemented as transactional Cloud Fun
 
 **Free demonstration:** [Run the isolated Auth, Firestore, Functions and Storage emulators](docs/FREE_DEMO.md) with disposable verified `example.edu` accounts. An orange banner distinguishes this build from the live Firebase project. The emulator flow tests server actions and three Firestore triggers, but it does not prove live FCM, Analytics or Crashlytics behavior. This is the path for the current Spark-only decision; no billing upgrade is required to run it locally.
 
-**Android evidence:** The current demo APK was installed on `emulator-5554` using a compatible local debug signature and [observed at the sign-in screen](docs/evidence/android-demo-signin.png). This screenshot proves installation, launch and the emulator banner only. The APK has not passed authenticated workflow testing and is not yet a submission artifact. See [readiness and verification](docs/READINESS.md) for the exact build hashes and remaining checks.
+**Android evidence:** The `02f69d0` CI demo APK passed all five jobs, its raw signature verified, and an offline copy re-signed with the emulator's existing debug certificate installed on Android API 37 without clearing app data. [Disposable-account screenshots](docs/evidence/README.md) show a scheduled smart plan, fresh and stale room reports, an accepted group session, a deleted-message placeholder, and common availability. A disposable group was created and owner-deleted through the UI. These are local emulator observations, not live Firebase or simultaneous-device evidence. See [readiness and verification](docs/READINESS.md) for the exact hash and limits.
 
 ## Repository layout
 
@@ -83,12 +83,12 @@ npm run test:storage                    # Storage and Firestore emulators togeth
 GCLOUD_PROJECT=demo-focusnflow npm run test:transactions # real Firestore emulator transactions
 npm run test:full-stack             # authenticated callables, cleanup, three triggers on isolated emulators
 python eval/run_eval.py 3               # full 3-way planner evaluation (about 5 minutes)
-flutter build apk --release             # APK for the GitHub Release
+flutter build apk --release             # live-project client; Functions/Storage are unavailable on Spark
 ```
 
-CI (`.github/workflows/ci.yml`) runs the full-stack emulator flow on Python 3.12 and builds a **debug-signed, emulator-mode** Android APK as a seven-day workflow artifact for pull requests. Verify the new job and install the exact artifact before treating it as tested. CI does not deploy Firebase or validate notifications and shared behavior on physical devices. This demo artifact connects only to local emulators and is not a live-project release APK.
+CI (`.github/workflows/ci.yml`) runs the full-stack emulator flow on Python 3.12 and builds a **debug-signed, emulator-mode** Android APK on Firestore port 8082 as a seven-day workflow artifact for pull requests. CI does not deploy Firebase or validate notifications and shared behavior on physical devices. This demo artifact connects only to local emulators and is not a live-project release APK.
 
-Before submission, exercise the [free emulator walkthrough](docs/FREE_DEMO.md) on an Android emulator with two disposable accounts and record actual screen-level outcomes. Separately verify any required live Analytics, Crashlytics, Remote Config and FCM evidence if the course expects console output; do not describe the local emulator as a deployed service. Confirm actual Firebase costs and billing before enabling paid services.
+The [free emulator walkthrough](docs/FREE_DEMO.md) was exercised sequentially with two disposable accounts on one Android emulator; group deletion was also observed on a separate disposable group. Repeat it for the final recording and test any additional edge cases. Separately verify any required live Analytics, Crashlytics, Remote Config and FCM evidence if the course expects console output; do not describe the local emulator as a deployed service. Confirm actual Firebase costs and billing before enabling paid services.
 
 ## Docs
 
