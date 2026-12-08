@@ -583,9 +583,13 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
                   onPressed: () => context.go('/groups'),
                   icon: const Icon(Icons.arrow_back),
                 ),
-                title: Text(g['name'] as String? ?? 'Group'),
+                title: Text(g['name'] as String? ?? 'Group', maxLines: 1,
+                    overflow: TextOverflow.ellipsis),
                 subtitle: Text(widget.courseId),
-                trailing: Row(
+              ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     IconButton(tooltip: 'Group contacts', icon: const Icon(Icons.people_outline), onPressed: showContacts),
