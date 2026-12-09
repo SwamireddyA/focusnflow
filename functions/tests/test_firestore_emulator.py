@@ -54,22 +54,60 @@ def group(monkeypatch):
 
 
 def test_concurrent_join_never_exceeds_capacity(group):
+    """Two callers race for one seat: at most one wins and capacity never breaks.
+
+    `main._run_transaction` deliberately reports an exhausted Firestore retry as
+    ABORTED ("Concurrent change. Please try again."), so a round in which *both*
+    callers abort is a designed outcome under contention rather than a capacity
+    failure. Asserting that exactly one caller wins on the first round therefore
+    asserts something the server never promised, and it failed about once in ten
+    runs. Retry the race instead, so the test still proves a seat can be taken,
+    and check the invariant that actually matters after every round.
+    """
     _, course, group_id, owner, members, ref = group
-    ready = Barrier(2)
+    # Contention and a genuinely full group are the only acceptable refusals.
+    # Anything else (permission, not-found, internal) is a real defect.
+    tolerated = {https_fn.FunctionsErrorCode.ABORTED,
+                 https_fn.FunctionsErrorCode.FAILED_PRECONDITION}
+    winners = 0
+    aborted_rounds = 0
 
-    def join(uid):
-        ready.wait(timeout=10)
-        try:
-            return unwrap(main.campus_action)(request(uid, "join", course, group_id))
-        except https_fn.HttpsError:
-            return None
+    for _ in range(6):
+        ready = Barrier(2)
+        codes = []
 
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        results = list(pool.map(join, members))
-    assert sum(result is not None for result in results) == 1
+        def join(uid):
+            ready.wait(timeout=10)
+            try:
+                return unwrap(main.campus_action)(request(uid, "join", course, group_id))
+            except https_fn.HttpsError as exc:
+                codes.append(exc.code)
+                return None
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(join, members))
+
+        unexpected = [code for code in codes if code not in tolerated]
+        assert not unexpected, f"unexpected refusal codes: {unexpected}"
+
+        round_winners = sum(result is not None for result in results)
+        assert round_winners <= 1, "two callers took the same single seat"
+        winners += round_winners
+
+        # The seat count must match the number of accepted joins exactly: this
+        # catches both an over-capacity write and a write with no winner.
+        state = ref.get().to_dict()
+        assert state["ownerId"] == owner
+        assert len(state["memberIds"]) == 1 + winners
+        assert len(state["memberIds"]) <= int(state["maxSize"])
+
+        if winners:
+            break
+        aborted_rounds += 1
+
+    assert winners == 1, f"no caller ever joined; {aborted_rounds} rounds all aborted"
     final = ref.get().to_dict()
-    assert final["ownerId"] == owner
-    assert len(final["memberIds"]) == final["maxSize"] == 2
+    assert len(final["memberIds"]) == int(final["maxSize"]) == 2
 
 
 def test_owner_deletion_cleans_children_and_blocks_non_owner(group):
