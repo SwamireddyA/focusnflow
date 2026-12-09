@@ -28,3 +28,11 @@ Do not turn an open item into a passing claim without recording the environment,
 ## December 8 two-device evidence update
 
 See the [observed results and screenshots](HANDOFF.md#two-device-local-emulator-observation-december-8) for local group joining, message receipt, timer start/pause, session revision and sequential occupancy to 2/2. Competing capacity and membership requests passed direct Firestore emulator transaction tests; two-device racing, drift, live services and push delivery remain unverified. Earlier statements that two-device behavior was entirely untested are superseded by these specific observations.
+
+## December 9 notification recovery status
+
+| Requirement | Expected | Observed | Remaining |
+| --- | --- | --- | --- |
+| Pre-queue interruption | Recent surviving source can create one queue record during scheduled reconciliation | Injected failure followed by repeated real Firestore-emulator reconciliation left one pending marker; unit tests cover bounded scans and duplicates | Index deployment, scheduled execution and live FCM unverified; bounded-loss cases are detailed in [HANDOFF](HANDOFF.md#notification-recovery-update--december-9) |
+| Recipient safety and retry | Removed members do not receive a queued send; stale tokens are cleaned and transient failures retried | Mock-based partial failure and removed-member/stale-token tests passed | Live push, concurrent membership change during a send, duplicates after acceptance |
+| Local integration | All four services exercise callables and triggers | Two of three full-stack cases passed on local Python 3.14; account-deletion worker connection reset | Re-run with CI Python 3.12; no final-head green result yet |

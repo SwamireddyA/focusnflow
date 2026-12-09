@@ -89,3 +89,5 @@ For each Must-Solve Challenge, link a measurable acceptance criterion, a decisio
 - [ ] Both iCollege URL entries submitted; repo, deck, APK and video opened from signed-out or approved grader context.
 
 As of December 8, these gates are **not all met**. Five CI jobs passed on `d8c8ff6` (run `48045880910`); a later commit needs its own CI. The public 8082 APK was clean-installed and opened to sign-in; its authenticated workflow is unverified. Selected two-device behavior was observed in local emulators; races on devices, timer drift, and live Analytics/Remote Config/FCM/Crashlytics remain open. See the [evidence handoff](evidence/HANDOFF.md). The deck, video and both iCollege URL entries remain open. Spark blocks live Functions and Storage under the owner’s no-paid decision.
+
+**December 9 code update:** bounded notification reconciliation was added and locally tested; it is not deployed or proven to deliver FCM. The local integrated account-deletion case failed with a worker connection reset; verify exact-head CI and review [the evidence handoff](evidence/HANDOFF.md) before presenting. Slides, video timestamps and both iCollege entries remain open.

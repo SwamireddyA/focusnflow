@@ -139,3 +139,37 @@ def test_concurrent_check_in_never_exceeds_capacity(group):
         assert len(list(room.collection("checkins").stream())) == 1
     finally:
         db.recursive_delete(room)
+
+
+def test_notification_reconciliation_recovers_interrupted_trigger(group, monkeypatch):
+    """Use real Firestore source/query/marker paths, without sending FCM."""
+    import hashlib
+    from datetime import datetime, timezone
+    db, course, group_id, owner, _, group_ref = group
+    message = group_ref.collection('messages').document('recovery')
+    message.set({'senderId': owner, 'sentAt': datetime.now(timezone.utc), 'text': 'disposable'})
+    snapshot = message.get()
+    key = main._notification_key('message', message.path)
+    marker = db.collection('notificationEvents').document(hashlib.sha256(key.encode()).hexdigest())
+    original = main._notify_group
+    attempts = []
+    def interrupted(*args, **kwargs):
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise RuntimeError('interrupted before queue creation')
+        return original(*args, **kwargs)
+    monkeypatch.setattr(main, '_notify_group', interrupted)
+    monkeypatch.setattr(main, '_deliver_notification', lambda ref: None)
+    try:
+        with pytest.raises(RuntimeError, match='before queue'):
+            main._notify_snapshot(snapshot, 'message')
+        assert not marker.get().exists
+        main._reconcile_notifications(db)
+        assert marker.get().exists
+        assert marker.get().to_dict()['state'] == 'pending'
+        main._notify_snapshot(snapshot, 'message')
+        main._reconcile_notifications(db)
+        assert marker.get().exists
+        assert marker.get().to_dict()['attempts'] == 0
+    finally:
+        marker.delete()

@@ -555,13 +555,13 @@ def _deliver_notification(ref, now=None):
                     "finishedAt": firestore.SERVER_TIMESTAMP})
 
 
-def _notify_group(event, sender, title, body):
+def _notify_group(event, sender, title, body, notification_key=None):
     """Persist a notification before sending so a scheduled worker can recover it."""
     from google.api_core.exceptions import AlreadyExists
     import hashlib
 
     db = firestore.client()
-    marker = db.collection("notificationEvents").document(hashlib.sha256(event.id.encode()).hexdigest())
+    marker = db.collection("notificationEvents").document(hashlib.sha256((notification_key or event.id).encode()).hexdigest())
     try:
         course, group_id = event.params["courseId"], event.params["groupId"]
         group = db.collection("courses").document(course).collection("groups").document(group_id).get()
@@ -585,11 +585,76 @@ def _notify_group(event, sender, title, body):
     _deliver_notification(marker)
 
 
+# Reconciliation deliberately ignores pre-rollout records to avoid replaying old alerts.
+# A finite lookback and cap keep scans bounded; see SECURITY.md for the gaps.
+NOTIFICATION_RECONCILE_START = datetime(2026, 12, 9, tzinfo=timezone.utc)
+NOTIFICATION_LOOKBACK = timedelta(hours=24)
+NOTIFICATION_SCAN_LIMIT = 200
+
+
+def _notification_key(kind, path, version=None):
+    if kind == "revision":
+        if not isinstance(version, datetime) or version.tzinfo is None:
+            return None
+        version = version.astimezone(timezone.utc).isoformat(timespec="microseconds")
+    else:
+        version = ""
+    return f"v2:{kind}:{path}:{version}"
+
+
+def _notify_snapshot(snapshot, kind):
+    """Queue an observed source record with a shared trigger/recovery key."""
+    from types import SimpleNamespace
+    data = snapshot.to_dict() or {}
+    ref = snapshot.reference
+    parts = ref.path.split("/")
+    expected = "messages" if kind == "message" else "studySessions"
+    if len(parts) != 6 or parts[0] != "courses" or parts[2] != "groups" or parts[4] != expected:
+        return
+    if kind == "message" and data.get("deleted") is True:
+        return
+    stamp = data.get({"message": "sentAt", "session": "createdAt", "revision": "updatedAt"}[kind])
+    if not isinstance(stamp, datetime) or stamp.tzinfo is None or stamp < NOTIFICATION_RECONCILE_START:
+        return
+    if kind == "revision" and not data.get("history"):
+        return
+    key = _notification_key(kind, ref.path, stamp)
+    if key is None:
+        return
+    titles = {"message": ("New group message", "A group member sent a message."),
+              "session": ("New study session", "Your group scheduled a study session."),
+              "revision": ("Study session changed", "A group session was rescheduled.")}
+    sender = data.get("senderId" if kind == "message" else "createdBy")
+    event = SimpleNamespace(id=key, params={"courseId": parts[1], "groupId": parts[3]})
+    _notify_group(event, sender, *titles[kind], notification_key=key)
+
+
+def _reconcile_notifications(db, now=None):
+    """Recover recent surviving source documents, bounded per type and run."""
+    from google.cloud.firestore_v1.base_query import FieldFilter
+    now = now or datetime.now(timezone.utc)
+    since = max(NOTIFICATION_RECONCILE_START, now - NOTIFICATION_LOOKBACK)
+    for collection, field, kind in (("messages", "sentAt", "message"),
+                                    ("studySessions", "createdAt", "session"),
+                                    ("studySessions", "updatedAt", "revision")):
+        try:
+            query = (db.collection_group(collection)
+                     .where(filter=FieldFilter(field, ">=", since))
+                     .order_by(field, direction="DESCENDING").limit(NOTIFICATION_SCAN_LIMIT))
+            for snapshot in query.stream():
+                try:
+                    _notify_snapshot(snapshot, kind)
+                except Exception:
+                    logging.exception("Notification reconciliation record failed")
+        except Exception:
+            logging.exception("Notification reconciliation query failed for %s", kind)
+
+
 @scheduler_fn.on_schedule(schedule="every 5 minutes", region=REGION)
 def retry_notifications(event: scheduler_fn.ScheduledEvent) -> None:
-    """Recover pending work, including a claimed send whose worker died."""
-    import logging
+    """Recover bounded recent sources and retry already-persisted sends."""
     db = firestore.client()
+    _reconcile_notifications(db)
     for state in ("pending", "sending"):
         for snapshot in db.collection("notificationEvents").where("state", "==", state).limit(500).stream():
             try:
@@ -601,13 +666,13 @@ def retry_notifications(event: scheduler_fn.ScheduledEvent) -> None:
 @firestore_fn.on_document_created(document="courses/{courseId}/groups/{groupId}/messages/{messageId}", region=REGION)
 def notify_group_message(event: firestore_fn.Event[firestore_fn.DocumentSnapshot | None]) -> None:
     if event.data:
-        _notify_group(event, event.data.to_dict().get("senderId"), "New group message", "A group member sent a message.")
+        _notify_snapshot(event.data, "message")
 
 
 @firestore_fn.on_document_created(document="courses/{courseId}/groups/{groupId}/studySessions/{sessionId}", region=REGION)
 def notify_new_session(event: firestore_fn.Event[firestore_fn.DocumentSnapshot | None]) -> None:
     if event.data:
-        _notify_group(event, event.data.to_dict().get("createdBy"), "New study session", "Your group scheduled a study session.")
+        _notify_snapshot(event.data, "session")
 
 
 @firestore_fn.on_document_updated(document="courses/{courseId}/groups/{groupId}/studySessions/{sessionId}", region=REGION)
@@ -616,7 +681,7 @@ def notify_session_revision(event: firestore_fn.Event[firestore_fn.Change[firest
         return
     before, after = event.data.before.to_dict(), event.data.after.to_dict()
     if before.get("start") != after.get("start") or before.get("end") != after.get("end"):
-        _notify_group(event, after.get("createdBy"), "Study session changed", "A group session was rescheduled.")
+        _notify_snapshot(event.data.after, "revision")
 
 
 @scheduler_fn.on_schedule(schedule="every 15 minutes", region=REGION)
