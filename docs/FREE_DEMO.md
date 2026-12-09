@@ -19,6 +19,20 @@ flutter test
 
 `test:full-stack` starts the isolated `demo-focusnflow` Auth, Firestore, Functions and Storage emulators. Three cases test authenticated callable HTTP requests, room capacity, group membership, timer replay and authorization, session conflict/revision, account cleanup and group deletion, plus Firestore-triggered queue records for a message, new session and revision. The test users have no FCM tokens, so it does not prove push delivery. The scheduled jobs need a Pub/Sub emulator and separate tests. CI runs this suite on Python 3.12.
 
+### On macOS, run the full-stack suite through the helper script
+
+```bash
+scripts/run_local_fullstack_macos.sh          # all three cases
+scripts/run_local_fullstack_macos.sh -k account_deletion -v
+```
+
+`npm run test:full-stack` does not work unmodified on macOS, for two reasons that are both test-environment problems rather than product defects:
+
+1. The Firebase CLI resolves the Python runtime by invoking `python3.12` **inside** `functions/venv`, because the config declares `"runtime": "python312"`. A venv built from another minor version has no such binary, so discovery fails with `Failed to find location of Firebase Functions SDK` and the emulator loads **zero** function definitions. Calls then report `Function us-east1-<name> does not exist, valid functions are:` followed by an empty list.
+2. functions-framework serves through gunicorn, which forks a worker. On macOS the forked child aborts on Objective-C fork safety (`+[NSMutableString initialize] may have been in progress in another thread when fork() was called`) during the Storage Admin SDK call in `purge_account`, and gunicorn reports `Worker ... was sent SIGKILL`. The callable returns `{'code': 'ECONNRESET'}`. This is **not** Python-version specific: it reproduces identically on Python 3.11.15 and 3.14.4, and the same Storage call succeeds in an ordinary non-forked process. `OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES` only suppresses the abort message; the worker still dies. Linux CI has no Objective-C runtime and is unaffected.
+
+The script supplies the `python3.12` binary name and serves through the non-forking Flask development server (`functions-framework --debug`). Both changes live inside the git-ignored `functions/venv`; no product code is modified and nothing here is used by CI or deployment. It also prefers the untracked `firebase.emulator.local.json` (Firestore on 8084) when present, because stale emulators from earlier sessions commonly still hold ports 8080–8083 on a development machine. A green local run here is emulator evidence only.
+
 ## Manual Android walkthrough
 
 In one terminal, run `npm install` and create the Python environment above, then:
