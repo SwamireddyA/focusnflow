@@ -64,3 +64,4 @@ ui-debug.log
 service-account*.json
 *.jks
 *.keystore
+firebase.emulator.local.json
