@@ -161,3 +161,28 @@ def test_delivery_filters_removed_members_and_clears_stale_token(monkeypatch):
     assert len(cleaned) == 1
     assert ref.value['state'] == 'done'
     assert ref.value['tokens'] == []
+
+
+def test_reconcile_start_defaults_when_unset(monkeypatch):
+    monkeypatch.delenv('FNF_RECONCILE_START', raising=False)
+    assert main._reconcile_start() == main._RECONCILE_START_DEFAULT
+
+
+def test_reconcile_start_reads_the_environment(monkeypatch):
+    monkeypatch.setenv('FNF_RECONCILE_START', '2026-12-20T18:30:00Z')
+    assert main._reconcile_start() == datetime(2026, 12, 20, 18, 30, tzinfo=timezone.utc)
+
+
+def test_reconcile_start_accepts_a_later_rollout_timestamp():
+    later = '2026-12-20T18:30:00Z'
+    assert main._reconcile_start(later) == datetime(2026, 12, 20, 18, 30, tzinfo=timezone.utc)
+
+
+def test_reconcile_start_never_moves_earlier_than_the_v2_rollout():
+    """An earlier floor would let the old event-id markers replay."""
+    assert main._reconcile_start('2026-11-01T00:00:00Z') == main._RECONCILE_START_DEFAULT
+
+
+def test_reconcile_start_rejects_unusable_values():
+    for raw in ('not-a-date', '2026-12-20T18:30:00', '', '   '):
+        assert main._reconcile_start(raw) == main._RECONCILE_START_DEFAULT

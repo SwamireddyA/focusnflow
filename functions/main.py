@@ -587,7 +587,36 @@ def _notify_group(event, sender, title, body, notification_key=None):
 
 # Reconciliation deliberately ignores pre-rollout records to avoid replaying old alerts.
 # A finite lookback and cap keep scans bounded; see SECURITY.md for the gaps.
-NOTIFICATION_RECONCILE_START = datetime(2026, 12, 9, tzinfo=timezone.utc)
+#
+# The floor has to sit at or after the moment this code goes live. Before this
+# version, a queue marker was keyed on the raw Firestore trigger event id; this
+# version keys it on a deterministic "v2:" key instead. The two key spaces never
+# collide, so a record the old code had already notified would be queued a
+# second time if reconciliation were allowed to see it. The replay window is
+# therefore every source record written between this floor and the rollout.
+# Set FNF_RECONCILE_START to the rollout timestamp (RFC 3339, UTC) on each
+# deployment to close it; see docs/DEPLOYMENT_CUTOVER.md.
+_RECONCILE_START_DEFAULT = datetime(2026, 12, 9, tzinfo=timezone.utc)
+
+
+def _reconcile_start(raw=None):
+    """Resolve the rollout floor, never widening it past the v2 scheme's start."""
+    raw = os.environ.get("FNF_RECONCILE_START") if raw is None else raw
+    if not raw:
+        return _RECONCILE_START_DEFAULT
+    try:
+        parsed = datetime.fromisoformat(str(raw).strip().replace("Z", "+00:00"))
+    except ValueError:
+        logging.warning("Ignoring unparsable FNF_RECONCILE_START=%r", raw)
+        return _RECONCILE_START_DEFAULT
+    if parsed.tzinfo is None:
+        logging.warning("Ignoring FNF_RECONCILE_START=%r: no UTC offset", raw)
+        return _RECONCILE_START_DEFAULT
+    # A floor earlier than the v2 rollout would reintroduce the replay it prevents.
+    return max(parsed.astimezone(timezone.utc), _RECONCILE_START_DEFAULT)
+
+
+NOTIFICATION_RECONCILE_START = _reconcile_start()
 NOTIFICATION_LOOKBACK = timedelta(hours=24)
 NOTIFICATION_SCAN_LIMIT = 200
 
