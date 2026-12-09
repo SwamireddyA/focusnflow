@@ -12,7 +12,8 @@ service cloud.firestore {
       return signedIn()
         && request.auth.token.email is string
         && request.auth.token.email.lower().matches('.*[.]edu$')
-        && request.auth.token.email_verified == true;
+        && request.auth.token.email_verified == true
+        && !exists(/databases/$(database)/documents/accountDeletions/$(request.auth.uid));
     }
     function isOwner(uid) { return isEdu() && request.auth.uid == uid; }
     function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
@@ -23,7 +24,8 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/courses/$(courseId)/groups/$(groupId)).data;
     }
     function isMember(courseId, groupId) {
-      return isEdu() && request.auth.uid in groupDoc(courseId, groupId).memberIds;
+      return isEdu() && groupDoc(courseId, groupId).get('deleting', false) == false
+        && request.auth.uid in groupDoc(courseId, groupId).memberIds;
     }
 
     // ---------- private user data ----------
@@ -76,6 +78,12 @@ service cloud.firestore {
         allow read: if isOwner(uid);
         allow create: if isOwner(uid)
           && request.resource.data.keys().hasOnly(['taskId', 'startedAt', 'minutes', 'completed'])
+          && request.resource.data.taskId is string
+          && request.resource.data.taskId == sessionId
+          && request.resource.data.startedAt is timestamp
+          && request.resource.data.startedAt <= request.time
+          && request.resource.data.completed == true
+          && getAfter(/databases/$(database)/documents/users/$(uid)/tasks/$(sessionId)).data.status == 'done'
           && request.resource.data.minutes is int
           && request.resource.data.minutes > 0 && request.resource.data.minutes <= 300;
         allow update, delete: if false;
@@ -87,15 +95,13 @@ service cloud.firestore {
       }
     }
 
-    // Minimal profile other students may see; email only if the owner opted in.
+    // Public profiles contain no contact information. Existing documents with
+    // an email remain readable only by their owner until resaved without it.
     match /publicProfiles/{uid} {
-      allow read: if isEdu();
+      allow read: if isOwner(uid) || (isEdu() && !('email' in resource.data));
       allow create, update: if isOwner(uid)
-        && request.resource.data.keys().hasOnly(['displayName', 'email'])
-        && request.resource.data.displayName is string
-        && (!('email' in request.resource.data)
-            || (request.resource.data.email == request.auth.token.email
-                && getAfter(/databases/$(database)/documents/users/$(uid)).data.contactPrefs.showEmail == true));
+        && request.resource.data.keys().hasOnly(['displayName'])
+        && request.resource.data.displayName is string;
       allow delete: if isOwner(uid);
     }
 
@@ -107,17 +113,20 @@ service cloud.firestore {
       match /groups/{groupId} {
         allow read: if enrolledIn(courseId);
         allow create: if enrolledIn(courseId)
+          && !exists(/databases/$(database)/documents/courses/$(courseId)/deletedGroups/$(groupId))
           && request.resource.data.keys().hasOnly(['name', 'ownerId', 'memberIds', 'maxSize'])
           && request.resource.data.ownerId == request.auth.uid
           && request.resource.data.memberIds == [request.auth.uid]
           && request.resource.data.maxSize is int
           && request.resource.data.maxSize >= 2 && request.resource.data.maxSize <= 10
           && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 60;
-        allow update: if isEdu() && resource.data.ownerId == request.auth.uid
+        allow update: if isEdu() && resource.data.get('deleting', false) == false && resource.data.ownerId == request.auth.uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
           && request.resource.data.name is string && request.resource.data.name.size() > 0
           && request.resource.data.name.size() <= 60;
-        allow delete: if isEdu() && resource.data.ownerId == request.auth.uid;
+        // Deleting a parent document does not delete its subcollections. Deny
+        // client deletion until a server-side cleanup workflow is available.
+        allow delete: if false;
         // joining, leaving, removal and owner transfer go through Cloud Functions
 
         match /messages/{messageId} {
@@ -149,10 +158,8 @@ service cloud.firestore {
       }
     }
 
-    // Collection-group query used by generate_plan runs with Admin SDK; members read via path above.
-    match /{path=**}/studySessions/{sessionId} {
-      allow read: if isEdu() && request.auth.uid in resource.data.get('acceptedBy', []);
-    }
+    // The planner's collection-group query uses the Admin SDK. Client reads go
+    // through the group path above so removed members lose access immediately.
 
     // ---------- rooms and occupancy ----------
     match /rooms/{roomId} {

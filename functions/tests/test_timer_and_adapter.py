@@ -6,6 +6,31 @@ import plan_adapter as pa
 from timer_logic import TimerError, apply_action, remaining_seconds
 
 
+def test_plan_week_id_uses_local_date_for_both_utc_offset_directions():
+    for offset in (240, -300, 0, 840):
+        week = pa.parse_week_start("2026-12-07", offset)
+        assert pa.plan_week_id(week, offset) == "2026-12-07"
+
+
+def test_availability_excludes_partial_half_hour_slots():
+    week = datetime(2026, 12, 7, tzinfo=timezone.utc)
+    slots = pa.availability_slots([{"weekday": 0, "startMinute": 491, "endMinute": 559}], week)
+    assert slots == [17, 353]
+
+
+def test_overdue_open_tasks_are_reported_without_blocking_future_work():
+    now = datetime(2026, 12, 7, 12, tzinfo=timezone.utc)
+    tasks = [
+        {"id": "late", "dueAt": now, "status": "open"},
+        {"id": "future", "dueAt": now + timedelta(days=1), "status": "open", "prerequisiteIds": ["done", "unknown"]},
+        {"id": "done", "dueAt": now - timedelta(days=1), "status": "done"},
+    ]
+    problem = pa.build_problem({}, tasks, [], now.replace(hour=0), now)
+    assert problem["overdueTaskIds"] == ["late"]
+    assert [task["id"] for task in problem["tasks"]] == ["future"]
+    assert problem["tasks"][0]["prerequisites"] == ["unknown"]
+
+
 # ---------- shared timer (F6 / Must-Solve C4) ----------
 
 def test_start_pause_resume_end_keeps_correct_remaining_time():
@@ -48,6 +73,12 @@ def test_second_start_while_running_rejected_and_duration_bounds():
         apply_action(None, "start", 0, "u", "r4", 4 * 3600)      # above 3 hours
 
 
+@pytest.mark.parametrize("duration", [None, True, "600", 600.5, {}, float("nan")])
+def test_timer_rejects_malformed_duration(duration):
+    with pytest.raises(TimerError):
+        apply_action(None, "start", 0, "u", "r", duration)
+
+
 def test_expired_timer_can_be_restarted():
     s = apply_action(None, "start", 0, "u", "r1", 300)
     s = apply_action(s, "start", 400, "u", "r2", 300)
@@ -84,3 +115,29 @@ def test_build_problem_drops_done_and_past_tasks_and_past_slots():
 def test_session_slots_block_group_time():
     sess = [{"start": WS + timedelta(hours=18), "end": WS + timedelta(hours=19, minutes=30)}]
     assert pa.session_slots(sess, WS) == [36, 37, 38]
+
+
+def test_session_slots_block_fractional_overlap_and_allow_adjacent_slots():
+    start = WS + timedelta(hours=18)
+    assert pa.session_slots([{"start": start, "end": start + timedelta(minutes=30)}], WS) == [36]
+    assert pa.session_slots([{"start": start, "end": start + timedelta(minutes=30, microseconds=1)}], WS) == [36, 37]
+    assert pa.session_slots([{"start": start, "end": start}], WS) == []
+
+
+def test_missing_estimate_uses_course_history_only_after_three_completed_tasks():
+    tasks = [{"id": str(i), "courseId": "CSC", "dueAt": WS + timedelta(days=4),
+              "status": "done", "estHours": 1} for i in range(3)]
+    tasks += [{"id": "open", "courseId": "CSC", "dueAt": WS + timedelta(days=4),
+               "status": "open", "estHours": None}]
+    history = [{"taskId": str(i), "minutes": minutes, "completed": True}
+               for i, minutes in enumerate((60, 120, 180))]
+    profile = {"availability": [{"weekday": 0, "startMinute": 60, "endMinute": 600}]}
+    problem = pa.build_problem(profile, tasks, [], WS, WS, history)
+    assert problem["tasks"][0]["hours"] == 2
+    assert problem["historyEstimatedTaskIds"] == ["open"]
+    insufficient = pa.build_problem(profile, tasks, [], WS, WS, history[:2])
+    assert insufficient["tasks"][0]["hours"] is None
+    tasks[-1]["estHours"] = 4
+    explicit = pa.build_problem(profile, tasks, [], WS, WS, history)
+    assert explicit["tasks"][0]["hours"] == 4
+    assert explicit["historyEstimatedTaskIds"] == []

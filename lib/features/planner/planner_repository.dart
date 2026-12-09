@@ -1,3 +1,4 @@
+import '../../core/firebase_services.dart';
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -5,6 +6,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import '../../core/demo_environment.dart';
 
 import '../auth/auth_repository.dart';
 import '../profile/profile.dart';
@@ -37,6 +39,16 @@ class PlannerRepository {
 
   Future<void> markDone(String uid, String taskId) => _tasks(uid).doc(taskId).update({'status': 'done'});
 
+  Future<void> completeWithDuration(String uid, String taskId, int minutes) async {
+    final batch = _db.batch();
+    batch.update(_tasks(uid).doc(taskId), {'status': 'done'});
+    batch.set(_db.collection('users').doc(uid).collection('sessions').doc(taskId), {
+      'taskId': taskId, 'startedAt': Timestamp.fromDate(DateTime.now().subtract(Duration(minutes: minutes))),
+      'minutes': minutes, 'completed': true,
+    });
+    await batch.commit();
+  }
+
   Future<void> deleteTask(String uid, String taskId) => _tasks(uid).doc(taskId).delete();
 
   Stream<StudyPlan?> watchPlan(String uid, DateTime weekStart) => _db
@@ -67,7 +79,8 @@ class PlannerRepository {
           .httpsCallable('generate_plan', options: HttpsCallableOptions(timeout: const Duration(seconds: 30)))
           .call({
         'weekStart': weekId(weekStart),
-        'tzOffsetMinutes': DateTime.now().timeZoneOffset.inMinutes,
+        // The week may begin on the other side of a daylight-saving change.
+        'tzOffsetMinutes': weekStart.timeZoneOffset.inMinutes,
         'mode': mode,
       });
       return null;
@@ -81,6 +94,7 @@ class PlannerRepository {
 }
 
 final remoteConfigProvider = FutureProvider<FirebaseRemoteConfig?>((ref) async {
+  if (useFirebaseEmulators) return null; // No Remote Config emulator.
   try {
     final rc = FirebaseRemoteConfig.instance;
     await rc.setDefaults(const {'planner_mode': 'optimizer'});
@@ -96,8 +110,8 @@ final remoteConfigProvider = FutureProvider<FirebaseRemoteConfig?>((ref) async {
 });
 
 final plannerRepositoryProvider = Provider<PlannerRepository>((ref) => PlannerRepository(
-      FirebaseFirestore.instance,
-      FirebaseFunctions.instanceFor(region: 'us-east1'),
+      appFirestore,
+      appFunctions,
       ref.watch(remoteConfigProvider).value,
     ));
 

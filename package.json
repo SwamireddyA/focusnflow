@@ -4,7 +4,10 @@
   "description": "Firebase CLI and security-rules tests for FocusNFlow",
   "type": "module",
   "scripts": {
-    "test:rules": "firebase emulators:exec --only firestore --project demo-focusnflow \"mocha --timeout 10000 tests/rules\""
+    "test:rules": "firebase emulators:exec --only firestore --project demo-focusnflow \"mocha --timeout 10000 tests/rules\"",
+    "test:storage": "firebase emulators:exec --only firestore,storage --project demo-focusnflow \"mocha --timeout 10000 tests/storage\"",
+    "test:transactions": "firebase emulators:exec --only firestore --project demo-focusnflow \"pytest -q functions/tests/test_firestore_emulator.py\"",
+    "test:full-stack": "firebase emulators:exec --config firebase.emulator.json --only auth,firestore,functions,storage --project demo-focusnflow \"functions/venv/bin/pytest -q tests/full_stack\""
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^3.0.4",

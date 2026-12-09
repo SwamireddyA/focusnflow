@@ -52,9 +52,10 @@ def apply_action(state: Optional[Dict[str, Any]], action: str, now: float, uid: 
     if action == "start":
         if s["status"] in ("running", "paused"):
             raise TimerError("A timer is already active for this group.")
-        if duration_sec is None or not (MIN_DURATION <= int(duration_sec) <= MAX_DURATION):
+        if (not isinstance(duration_sec, int) or isinstance(duration_sec, bool)
+                or not MIN_DURATION <= duration_sec <= MAX_DURATION):
             raise TimerError("Duration must be between 5 and 180 minutes.")
-        s.update(status="running", durationSec=int(duration_sec), startedAt=now, pausedAt=None,
+        s.update(status="running", durationSec=duration_sec, startedAt=now, pausedAt=None,
                  pausedTotalSec=0, pauseCount=0)
     elif action == "pause":
         if s["status"] != "running":

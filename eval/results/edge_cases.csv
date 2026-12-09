@@ -28,4 +28,4 @@ C4,Conflicting deadlines: prerequisite due after dependent,heuristic,CONFLICTING
 C4,Conflicting deadlines: prerequisite due after dependent,optimizer,CONFLICTING_DEADLINES,yes,1,0,0.0,1.129,2.5,0,0,0
 C5,"Finals week: hard tasks, same deadline, recovery breaks needed (FOC-G2 demo)",baseline,-,yes,0,3,0.0,1.5,8.0,0,2,0
 C5,"Finals week: hard tasks, same deadline, recovery breaks needed (FOC-G2 demo)",heuristic,-,yes,0,0,1.0,0.0,6.0,1,0,0
-C5,"Finals week: hard tasks, same deadline, recovery breaks needed (FOC-G2 demo)",optimizer,-,yes,0,0,1.0,0.0,6.0,2,0,0
+C5,"Finals week: hard tasks, same deadline, recovery breaks needed (FOC-G2 demo)",optimizer,-,yes,0,0,1.0,0.0,6.0,1,0,0

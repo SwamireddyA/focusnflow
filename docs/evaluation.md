@@ -3,6 +3,14 @@
 Owner: Swamireddy Ailuri · Reproduce: `python eval/generate.py && python eval/run_eval.py 3`
 Raw results: `eval/results/summary.csv`, `per_scenario.csv`, `by_archetype.csv`, `edge_cases.csv`
 
+## Latest rerun — 2026-12-06
+
+The current CSVs were regenerated with Python 3.14 using `/tmp/focusnflow-venv/bin/python eval/run_eval.py 3` (720 planner runs). For the 200 normal synthetic personas, feasibility was 10.5% / 53.5% / 59.5% for baseline / heuristic / optimizer. Mean unscheduled hours were 3.272 / 3.963 / 3.647; mean deadline-risk tasks were 1.895 / 2.305 / 2.070. The baseline had 3.14 conflicts per persona, versus zero for both constrained planners. Mean workload standard deviation was 1.991 / 1.272 / 1.253 hours. These figures do not establish real-student performance. The baseline placed more work and had lower deadline risk while violating the modeled constraints. The optimizer's median measured run time was 101 ms in this environment, with no optimizer fallbacks in normal scenarios. In 40 half-availability scenarios, mean deadline-risk counts were 4.05 / 4.70 / 4.275, respectively. Runtime and some solver outcomes vary by machine and solver version.
+
+The new group suggestion sorts enrolled-course groups locally by whether a public group name shares a distinctive word with the student's upcoming private task title and whether the group has space. A deterministic test covers a match, a generic name, a full group and the wrong course. The resource card selects an official GSU page from the next unfinished task's course or writing-related title, with a general library fallback; a test covers these branches. There is no ground-truth group-fit or resource-use dataset, no measured precision or recall, and no claim that these rules improve outcomes over alphabetical or generic links. Room amenity suggestions are likewise an unvalidated user preference.
+
+The tables below are aligned with the committed CSVs. The synthetic harness exercises planner inputs directly: it does not measure the Firestore adapter's session boundaries, overdue warnings, or history-estimate accuracy.
+
 ## Setup
 
 | Item | Value |
@@ -15,20 +23,20 @@ Raw results: `eval/results/summary.csv`, `per_scenario.csv`, `by_archetype.csv`,
 
 ## Results (200 students, normal availability)
 
-| Planner | Feasible | Conflicts / student | Unscheduled h | Balance (std h) | Peak day h | Deadline-risk tasks | Time (median) |
+| Planner | Feasible | Conflicts / student | Unscheduled h | Balance (std h) | Peak day h | Deadline-risk tasks | Time (mean) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Baseline (deadline-first) | 10.5% ± 3.3 | 3.14 | **3.27** | 1.99 ± 0.04 | 5.11 | **1.90** ± 0.16 | <1 ms |
-| Heuristic (Featured AI) | 53.5% ± 4.6 | **0** | 3.96 | 1.27 ± 0.02 | 4.08 | 2.31 ± 0.14 | 1.3 ms |
-| Optimizer (CP-SAT) | **59.5%** ± 4.8 | **0** | 3.65 | **1.25** ± 0.04 | **3.89** | 2.10 ± 0.25 | 265 ms (p95 696 ms, max 3.0 s) |
+| Baseline (deadline-first) | 10.5% ± 3.3 | 3.14 | **3.27** | 1.99 ± 0.04 | 5.11 | **1.90** ± 0.16 | 0.005 ms mean |
+| Heuristic (Featured AI) | 53.5% ± 4.6 | **0** | 3.96 | 1.27 ± 0.02 | 4.08 | 2.31 ± 0.14 | 0.66 ms mean |
+| Optimizer (CP-SAT) | **59.5%** ± 4.8 | **0** | 3.65 | **1.25** ± 0.04 | **3.88** | 2.07 ± 0.20 | 116.78 ms mean |
 
-Pairwise: the optimizer was feasible for 12 students where the heuristic was not, and never the reverse. CP-SAT proved optimality for 199 of 200 students; 1 hit the time limit with a feasible solution. The heuristic fallback was never triggered.
+Pairwise, the optimizer was feasible for 12 personas where the heuristic was not, and never the reverse. The optimizer's median recorded run time in `per_scenario.csv` was 100.55 ms. No optimizer fallback was recorded in the 200 normal scenarios. These machine-dependent timings exclude Firebase invocation and cold starts.
 
 ## What the results do and do not support
 
 1. **Supported:** both smart planners produce zero rule violations, against 3.1 per student for deadline-first, and spread daily work about 37% more evenly (1.25-1.27 h vs 1.99 h std dev; peak day 3.9 h vs 5.1 h).
-2. **Supported:** the optimizer beats the heuristic on feasibility (+6 points) and fits 0.3 h more work per student, at about 265 ms per plan.
+2. **Supported:** the optimizer beats the heuristic on feasibility (+6 percentage points) and fits about 0.32 h more work per student, at a measured mean of 117 ms per synthetic plan in this run.
 3. **Not supported:** "fewer deadline risks than deadline-first." Deadline-first has the fewest at-risk tasks (1.90) and the least unscheduled work (3.27 h), because it ignores the 6 h daily cap and the recovery breaks. Respecting those limits costs capacity. This is the central trade-off (FOC-G2).
-4. **Caveat about our own metric:** 604 of the baseline's 628 conflicts are recovery-break violations, a rule we defined. Only 24 are prerequisite-order errors. The conflict count therefore reflects our pacing assumptions, not proven harm.
+4. **Caveat about our own metric:** most baseline conflicts are violations of a recovery-break rule we defined. The conflict count reflects our pacing assumptions, not proven harm; the CSV does not break down all normal-scenario conflict types, so the older 604/628 attribution is not claimed for this rerun.
 
 ## Stress test: availability halved (seed 1, 40 students)
 
@@ -36,7 +44,7 @@ Pairwise: the optimizer was feasible for 12 students where the heuristic was not
 | --- | --- | --- | --- |
 | Baseline | 5.0% | 10.56 | 4.05 |
 | Heuristic | 12.5% | 10.94 | 4.70 |
-| Optimizer | 12.5% | 10.76 | 4.00 |
+| Optimizer | 12.5% | 10.76 | 4.28 |
 
 With half the free time no planner can fit the work; the planners differ mainly in reporting it honestly as unscheduled rather than breaking rules.
 
@@ -57,20 +65,13 @@ Poorly represented case: **part-time workers and sparse availability** (8-20% fe
 
 ## Error analysis: where the optimizer does worse
 
-Student `s1-finals_cluster-2` (final exams due days 9-11):
-
-| Planner | Deadline risk | Balance (std h) | Peak day h |
-| --- | --- | --- | --- |
-| Heuristic | 0 | 1.32 | 3.5 |
-| Optimizer | **1** | **0.92** | **3.0** |
-
-The optimizer placed one 30-minute slot inside the last 24 hours before a deadline to flatten the daily load. That follows from its objective weights: 5 points per risk slot versus 2 points per slot of daily imbalance plus 5 for the peak day. Across all 200 students the optimizer had more at-risk tasks than the heuristic for 42 students and fewer for 61. **Next experiment:** make "no work in the risk window" a hard constraint whenever the plan stays feasible, or raise the risk weight, then re-run the same seeds.
+Across the 200 normal personas, the optimizer had more at-risk tasks than the heuristic for **40** and fewer for **66**, as counted from `per_scenario.csv`. The `finals_cluster` archetype averages **0.72** deadline-risk tasks for the optimizer versus **0.16** for the heuristic, even though the optimizer has slightly better workload balance (1.264 versus 1.335 h standard deviation). This is an unfavorable result: the objective can trade deadline margin for an even load. **Next experiment:** make "no work in the risk window" a hard constraint when feasible, or increase its weight, then rerun the same seeds. No improvement is claimed without that rerun.
 
 ## Edge and constraint cases (`eval/edge_cases.py`)
 
 | Case | Result (heuristic / optimizer) |
 | --- | --- |
-| E1 five tasks due the same night | All placed, 0 conflicts |
+| E1 five tasks due the same night | All placed, 0 conflicts; optimizer has 1 deadline-risk task while the heuristic has 0 |
 | E2 zero free time before deadline | 2 h reported unscheduled, no crash |
 | E3 task added the night before | Placed in the 3 h window |
 | E4 prerequisite chain of 4 | Correct order; baseline breaks order twice |
@@ -89,4 +90,7 @@ Daily cap 6 h, a break after 90 minutes of difficulty 4-5 work, a 24 h risk wind
 
 * All data are synthetic; there is no real-student validation yet.
 * The evaluator measures the plan, not whether students follow it.
-* Estimates are taken as given; there is no learning from logged sessions yet (stretch).
+* The evaluation exercises the planner model directly. It does not validate the current Firestore adapter, timezone transitions, user interface, or live session conflicts. The offline fallback does not check group sessions, prerequisites or recovery limits and must not be represented as conflict-free.
+* The scheduler runs use synthetic task estimates rather than evaluating the optional course-history estimate end to end. The app can use a median of at least three explicitly reported completed-task durations for missing estimates in the same course. A separate five-case synthetic check (`python3 eval/history_estimates.py`) gives mean absolute errors of 1.40 hours for history and 0.80 hours for the difficulty-3 default. The history heuristic is worse on this illustrative set: one case predicts 1 hour for a 4-hour task. This does not establish real-student accuracy or show how estimate errors affect the optimizer; more data and evaluation are needed.
+
+On December 9 a separate temporary copy completed the full 720-run evaluation. Normal feasibility remained 10.5% baseline, 53.5% heuristic and 59.5% optimizer; mean unscheduled hours 3.272 / 3.963 / 3.647 and deadline-risk counts 1.895 / 2.305 / 2.070 respectively. Results are synthetic; timing varies by environment. The checked-in CSVs were not replaced.

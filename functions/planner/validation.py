@@ -58,9 +58,8 @@ def validate(problem: Problem) -> Tuple[Problem, List[Issue]]:
             t.hours = None
         unknown = [p for p in t.prerequisites if p not in ids]
         if unknown:
-            issues.append(Issue("UNKNOWN_PREREQ", "warning",
-                                f"Ignored unknown prerequisite(s) {unknown}.", [t.id]))
-            t.prerequisites = [p for p in t.prerequisites if p in ids]
+            issues.append(Issue("UNKNOWN_PREREQ", "error",
+                                f"Cannot schedule until prerequisite(s) {unknown} are resolved.", [t.id]))
         if t.due_slot <= 0:
             issues.append(Issue("DUE_IN_PAST", "error", "Due date is not in the future.", [t.id]))
 
@@ -73,7 +72,7 @@ def validate(problem: Problem) -> Tuple[Problem, List[Issue]]:
     by_id = {t.id: t for t in problem.tasks}
     for t in problem.tasks:
         for p in t.prerequisites:
-            if by_id[p].due_slot > t.due_slot:
+            if p in by_id and by_id[p].due_slot > t.due_slot:
                 issues.append(Issue("CONFLICTING_DEADLINES", "warning",
                                     f"'{p}' must come first but is due after '{t.id}'.", [p, t.id]))
 

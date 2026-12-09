@@ -1,3 +1,4 @@
+import '../../core/firebase_services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -83,8 +84,8 @@ class TimerRepository {
 
 final timerRepositoryProvider = Provider<TimerRepository>(
   (ref) => TimerRepository(
-    FirebaseFirestore.instance,
-    FirebaseFunctions.instanceFor(region: 'us-east1'),
+    appFirestore,
+    appFunctions,
   ),
 );
 

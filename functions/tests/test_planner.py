@@ -9,6 +9,22 @@ from planner.models import SLOTS_PER_DAY, Problem, Settings, Task
 from planner.optimizer import cp_sat
 
 
+def test_partial_estimate_requires_a_full_slot():
+    assert Task(id="a", course_id="C", due_slot=10, hours=1.01).needed_slots == 3
+    assert Task(id="b", course_id="C", due_slot=10, hours=1.5).needed_slots == 3
+    assert Task(id="c", course_id="C", due_slot=10, hours=0.1).needed_slots == 1
+
+
+def test_unknown_prerequisite_blocks_repeated_planning():
+    problem = Problem(tasks=[Task(id="child", course_id="C", due_slot=24, hours=1,
+                                  prerequisites=["missing"])], available={2, 3}, horizon_slots=48)
+    for _ in range(2):
+        plan = plan_problem(problem, mode="heuristic")
+        assert plan.assignment == {}
+        assert any(issue.code == "UNKNOWN_PREREQ" and issue.severity == "error"
+                   for issue in plan.issues)
+
+
 def window(day, start_h, end_h):
     return set(range(day * SLOTS_PER_DAY + start_h * 2, day * SLOTS_PER_DAY + end_h * 2))
 

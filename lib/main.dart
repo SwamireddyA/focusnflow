@@ -1,5 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -8,13 +11,45 @@ import 'features/campus/campus_screens.dart';
 import 'features/planner/plan_screen.dart';
 import 'features/profile/profile_screen.dart';
 import 'features/timer/shared_timer_screen.dart';
+import 'core/demo_environment.dart';
+import 'core/firebase_services.dart';
 import 'firebase_options.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  final options = DefaultFirebaseOptions.currentPlatform;
+  await Firebase.initializeApp(options: options);
+  if (useFirebaseEmulators) {
+    // Android can initialize the default app before Dart. Disable its
+    // optional telemetry immediately, before creating any demo services.
+    if (!kIsWeb) {
+      await FirebaseAnalytics.instance.setAnalyticsCollectionEnabled(false);
+      await FirebaseCrashlytics.instance.setCrashlyticsCollectionEnabled(false);
+    }
+    // The Android default app is configured from google-services.json and
+    // cannot be deleted. Use a named app for every demo data service instead.
+    await Firebase.initializeApp(name: demoAppName, options: options.copyWith(
+      projectId: 'demo-focusnflow',
+      storageBucket: 'demo-focusnflow.appspot.com',
+    ));
+    final host = emulatorHost;
+    await appAuth.useAuthEmulator(host, 9099);
+    appFirestore.useFirestoreEmulator(
+      host,
+      const int.fromEnvironment('FNF_FIRESTORE_EMULATOR_PORT', defaultValue: 8080),
+    );
+    appFunctions.useFunctionsEmulator(host, 5001);
+    await appStorage.useStorageEmulator(host, 9199);
+    // There are no Analytics, Crashlytics or FCM emulators.
+  } else if (!kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS)) {
+    FlutterError.onError = FirebaseCrashlytics.instance.recordFlutterFatalError;
+    PlatformDispatcher.instance.onError = (error, stack) {
+      FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
+      return true;
+    };
+  }
   // Offline-first: reads come from the cache and writes queue until reconnect.
-  FirebaseFirestore.instance.settings = const Settings(persistenceEnabled: true);
+  appFirestore.settings = const Settings(persistenceEnabled: true);
   runApp(const ProviderScope(child: FocusNFlowApp()));
 }
 
@@ -251,7 +286,13 @@ class FocusNFlowApp extends StatelessWidget {
     routerConfig: router,
     debugShowCheckedModeBanner: false,
     // Sign in, verify email and onboarding come before the tabs (F1).
-    builder: (context, child) => AuthGate(child: child ?? const SizedBox.shrink()),
+    builder: (context, child) {
+      final gated = AuthGate(child: child ?? const SizedBox.shrink(), onNotificationOpen: router.go);
+      return useFirebaseEmulators
+          ? Banner(message: 'EMULATOR DEMO', location: BannerLocation.topEnd,
+              color: Colors.deepOrange, child: gated)
+          : gated;
+    },
     theme: ThemeData(
       useMaterial3: true,
       scaffoldBackgroundColor: canvas,

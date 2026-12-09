@@ -1,9 +1,11 @@
+import '../../core/firebase_services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/validators.dart';
+import '../../core/demo_environment.dart';
 
 /// Wraps FirebaseAuth so screens never talk to Firebase directly.
 class AuthRepository {
@@ -48,6 +50,14 @@ class AuthRepository {
   Future<void> resendVerification() async =>
       _auth.currentUser?.sendEmailVerification();
 
+  Future<void> resetPassword(String email) async {
+    final error = Validators.campusEmail(email);
+    if (error != null) {
+      throw FirebaseAuthException(code: 'not-campus-email', message: error);
+    }
+    await _auth.sendPasswordResetEmail(email: email.trim());
+  }
+
   /// Reload so `emailVerified` updates and refresh the ID token so security
   /// rules see `email_verified == true` right away.
   Future<bool> refreshVerified() async {
@@ -58,15 +68,18 @@ class AuthRepository {
 
   Future<void> signOut() async {
     final uid = _auth.currentUser?.uid;
-    try {
-      final token = await FirebaseMessaging.instance.getToken();
-      if (uid != null && token != null) {
-        await FirebaseFirestore.instance.collection('users').doc(uid).update({
-          'fcmTokens': FieldValue.arrayRemove([token]),
-        });
+    if (!useFirebaseEmulators) {
+      try {
+        await FirebaseMessaging.instance.unsubscribeFromTopic('campus_announcements');
+        final token = await FirebaseMessaging.instance.getToken();
+        if (uid != null && token != null) {
+          await appFirestore.collection('users').doc(uid).update({
+            'fcmTokens': FieldValue.arrayRemove([token]),
+          });
+        }
+      } catch (_) {
+        // Sign-out remains available offline.
       }
-    } catch (_) {
-      // Sign-out remains available offline.
     }
     await _auth.signOut();
   }
@@ -94,7 +107,7 @@ class AuthRepository {
 }
 
 final authRepositoryProvider = Provider<AuthRepository>(
-  (ref) => AuthRepository(FirebaseAuth.instance),
+  (ref) => AuthRepository(appAuth),
 );
 final authStateProvider = StreamProvider<User?>(
   (ref) => ref.watch(authRepositoryProvider).authStateChanges(),

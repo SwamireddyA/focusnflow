@@ -5,7 +5,7 @@ import {
   initializeTestEnvironment, assertSucceeds, assertFails,
 } from '@firebase/rules-unit-testing';
 import {
-  doc, getDoc, setDoc, updateDoc, Timestamp, serverTimestamp,
+  doc, getDoc, setDoc, updateDoc, deleteDoc, Timestamp, serverTimestamp, writeBatch,
 } from 'firebase/firestore';
 
 let env;
@@ -46,6 +46,26 @@ beforeEach(async () => {
 });
 
 describe('F1 auth + profile', () => {
+  it('blocks a closing account from recreating private data or sending a group message', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'accountDeletions/alice'), { state: 'pending' });
+    });
+    await assertFails(setDoc(doc(db('alice', alice), 'users/alice/tasks/new'), task()));
+    await assertFails(setDoc(doc(db('alice', alice), 'courses/CSC6360/groups/g1/messages/new'), {
+      senderId: 'alice', text: 'hello', sentAt: serverTimestamp(), deleted: false,
+    }));
+    await assertFails(getDoc(doc(db('alice', alice), 'users/alice')));
+  });
+  it('does not expose a legacy public email to other campus users', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'publicProfiles/alice'), { displayName: 'Alice', email: alice.email });
+    });
+    await assertFails(getDoc(doc(db('bob', bob), 'publicProfiles/alice')));
+    await assertSucceeds(getDoc(doc(db('alice', alice), 'publicProfiles/alice')));
+    await assertFails(setDoc(doc(db('alice', alice), 'publicProfiles/alice'), {displayName: 'Alice', email: alice.email}));
+    await assertSucceeds(setDoc(doc(db('alice', alice), 'publicProfiles/alice'), {displayName: 'Alice'}));
+    await assertSucceeds(getDoc(doc(db('bob', bob), 'publicProfiles/alice')));
+  });
   it('T1: gmail account cannot create a profile', async () => {
     await assertFails(setDoc(doc(db('eve', gmail), 'users/eve'), profile(gmail.email)));
   });
@@ -69,6 +89,18 @@ describe('F1 auth + profile', () => {
 });
 
 describe('tasks (planner input)', () => {
+  it('records one completed-task duration atomically and rejects invalid reports', async () => {
+    const d = db('alice', alice);
+    await assertSucceeds(setDoc(doc(d, 'users/alice/tasks/t1'), task()));
+    const session = {taskId: 't1', startedAt: Timestamp.fromMillis(Date.now() - 60000), minutes: 30, completed: true};
+    await assertFails(setDoc(doc(d, 'users/alice/sessions/t1'), session));
+    const batch = writeBatch(d);
+    batch.update(doc(d, 'users/alice/tasks/t1'), {status: 'done'});
+    batch.set(doc(d, 'users/alice/sessions/t1'), session);
+    await assertSucceeds(batch.commit());
+    await assertFails(setDoc(doc(d, 'users/alice/sessions/t1'), session));
+    await assertFails(setDoc(doc(d, 'users/alice/sessions/other'), {...session, taskId: 'other'}));
+  });
   it('valid task accepted; past due date, bad difficulty, huge estimate rejected', async () => {
     const d = db('alice', alice);
     await assertSucceeds(setDoc(doc(d, 'users/alice/tasks/t1'), task()));
@@ -85,6 +117,15 @@ describe('tasks (planner input)', () => {
 });
 
 describe('trust boundaries: function-only documents', () => {
+  it('former members cannot read a session even if their old acceptance remains', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'courses/CSC6360/groups/g1/studySessions/s1'), {
+        acceptedBy: ['bob'], status: 'accepted',
+      });
+    });
+    await assertFails(getDoc(doc(db('bob', bob), 'courses/CSC6360/groups/g1/studySessions/s1')));
+    await assertSucceeds(getDoc(doc(db('alice', alice), 'courses/CSC6360/groups/g1/studySessions/s1')));
+  });
   it('client cannot forge a plan (AI output)', async () => {
     await assertFails(setDoc(doc(db('alice', alice), 'users/alice/plans/2026-11-30'), { mode: 'optimizer' }));
   });
@@ -97,6 +138,25 @@ describe('trust boundaries: function-only documents', () => {
   });
   it('owner cannot add members directly (membership is server-side)', async () => {
     await assertFails(updateDoc(doc(db('alice', alice), 'courses/CSC6360/groups/g1'), { memberIds: ['alice', 'bob'] }));
+  });
+  it('owner cannot delete only the group document and orphan its contents', async () => {
+    await assertFails(deleteDoc(doc(db('alice', alice), 'courses/CSC6360/groups/g1')));
+  });
+  it('does not permit recreating a group ID after server deletion', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'courses/CSC6360/deletedGroups/reused'), { deletedAt: serverTimestamp() });
+    });
+    await assertFails(setDoc(doc(db('alice', alice), 'courses/CSC6360/groups/reused'), {
+      name: 'Again', ownerId: 'alice', memberIds: ['alice'], maxSize: 4,
+    }));
+  });
+  it('blocks messages while server-side group deletion is underway', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'courses/CSC6360/groups/g1'), {deleting: true});
+    });
+    await assertFails(setDoc(doc(db('alice', alice), 'courses/CSC6360/groups/g1/messages/m1'), {
+      senderId: 'alice', text: 'hello', sentAt: serverTimestamp(), deleted: false,
+    }));
   });
 });
 
